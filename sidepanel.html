@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>หมากฮอสไทย Pro v3.0 · draughts.io</title>
+<style>
+:root{--bg:#f3f5f4;--ink:#16211d;--mute:#5d6b66;--card:#ffffff;--lt:#e9eeeb;--dk:#41705f;--w:#e53935;--wb:#ffcdd2;--b:#1e88e5;--bb:#bbdefb;--acc:#f0a500;--btn:#16211d;--btnt:#fff;--ok:#1b7a46;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101615;--ink:#e8efeb;--mute:#93a39c;--card:#18211f;--lt:#2a3532;--dk:#2f5446;--w:#ef5350;--wb:#b71c1c;--b:#29b6f6;--bb:#01579b;--btn:#e8efeb;--btnt:#101615;--ok:#34c77b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.45 "Noto Sans Thai","Sarabun",system-ui,sans-serif;display:flex;justify-content:center}
+main{width:min(95vw,500px);padding:16px 0 28px}
+h1{font-size:1.25rem;font-weight:700;margin:0 0 2px;display:flex;align-items:center;justify-content:space-between}
+.badge{font-size:.75rem;padding:2px 8px;border-radius:999px;background:var(--dk);color:#fff;font-weight:600}
+.sub{color:var(--mute);margin:0 0 12px;font-size:.85rem}
+.panel-box{background:var(--card);border:1px solid color-mix(in srgb,var(--mute) 30%,transparent);border-radius:10px;padding:12px;margin-bottom:12px}
+.panel-title{font-weight:600;font-size:.88rem;margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#999;margin-right:6px}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+#status{font-weight:600;min-height:1.4em;margin:0 0 8px;font-size:.95rem}
+.eval-wrap{height:6px;background:#333;border-radius:99px;overflow:hidden;margin-bottom:10px}
+.eval-fill{height:100%;width:50%;background:var(--acc);transition:width .25s ease}
+#board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));width:100%;aspect-ratio:1/1;border-radius:8px;overflow:hidden;background:var(--lt);box-shadow:0 0 0 3px var(--dk)}
+.sq{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border:0;padding:0;margin:0;background:var(--lt);cursor:default}
+.sq.d{background:var(--dk);cursor:pointer}
+.pc{position:relative;width:76%;aspect-ratio:1;border-radius:50%;pointer-events:none}
+.pc.w{background:var(--w);box-shadow:inset 0 0 0 3px var(--wb)}
+.pc.b{background:var(--b);box-shadow:inset 0 0 0 3px var(--bb)}
+.pc.k::after{content:"";position:absolute;inset:25%;border-radius:50%;border:3px solid #ffd54f}
+.sq.sel{box-shadow:inset 0 0 0 4px #fff}
+.sq.dest::before{content:"";position:absolute;width:26%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.6)}
+.sq.hf,.sq.ht{box-shadow:inset 0 0 0 4px var(--acc)}
+.sq.ht{background:color-mix(in srgb,var(--dk) 65%,var(--acc))}
+.sq.last{background:color-mix(in srgb,var(--dk) 82%,#fff)}
+.bar{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px;align-items:center}
+button.c,select{font:inherit;font-size:.84rem;padding:7px 11px;border-radius:6px;border:1px solid var(--mute);background:transparent;color:var(--ink);cursor:pointer}
+button.c.p{background:var(--btn);color:var(--btnt);border-color:var(--btn);font-weight:600}
+button.c.acc{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:.84rem;cursor:pointer}
+.note{color:var(--mute);font-size:.8rem;margin:8px 0 0}
+.gem{margin-top:12px;font-size:.85rem}.gem summary{cursor:pointer;font-weight:600}
+.gem input[type=password],.gem input[type=text]{display:block;width:100%;margin:6px 0;padding:7px 10px;border-radius:6px;border:1px solid var(--mute);background:transparent;color:var(--ink);font:inherit}
+</style>
+</head>
+<body>
+<main>
+<h1>หมากฮอสไทย Pro <span class="badge">v3.0 · draughts.io</span></h1>
+<p class="sub" id="sub">ตรวจจับกระดาน draughts.io/play/th/ อัตโนมัติ (เราสีฟ้าล่าง · คู่แข่งสีแดงบน)</p>
+
+<div class="panel-box">
+  <div class="panel-title">
+    <span><span class="dot" id="connDot"></span><span id="connText">กำลังค้นหากระดาน draughts.io…</span></span>
+    <button class="c" id="calibBtn" title="ใช้เฉพาะกรณีต้องการกำหนดกรอบเอง">🎯 ล็อกกรอบเอง</button>
+  </div>
+  <div class="bar" style="margin-top:4px">
+    <select id="firstTurn" aria-label="ฝั่งที่เริ่มเดินก่อน" style="flex:1;font-weight:600">
+      <option value="me" selected>🟢 ฉันเริ่มเดินก่อน (เดินทันที)</option>
+      <option value="opp">⏳ คู่แข่งเริ่มเดินก่อน (รอคู่แข่งเดิน)</option>
+    </select>
+    <select id="thinkTime" aria-label="เวลาคิด AI">
+      <option value="500">คิดไว 0.5 วิ</option>
+      <option value="1200" selected>สมดุล 1.2 วิ</option>
+      <option value="2500">ลึก 2.5 วิ</option>
+    </select>
+  </div>
+  <div class="bar">
+    <label class="chk"><input type="checkbox" id="autoScanChk" checked> สแกนอัตโนมัติ</label>
+    <label class="chk"><input type="checkbox" id="autoClickChk"> เดินให้อัตโนมัติ</label>
+    <button class="c" id="scanNowBtn">🔄 สแกนทันที</button>
+  </div>
+</div>
+
+<p id="status" aria-live="polite">พร้อมใช้งาน</p>
+<div class="eval-wrap" title="แถบประเมินความได้เปรียบ"><div class="eval-fill" id="evalBar"></div></div>
+<div id="board"></div>
+
+<div class="bar">
+  <button class="c p" id="hint">ช่วยคิด</button>
+  <button class="c acc" id="execNow">เดินตานี้บนเว็บ</button>
+  <button class="c" id="undo">ย้อนกลับ</button>
+  <button class="c" id="new">เริ่มเกมใหม่</button>
+</div>
+
+<div class="bar">
+  <select id="mode" aria-label="โหมด">
+    <option value="draughts" selected>โหมดช่วยเล่น draughts.io</option>
+    <option value="ai">โหมดซ้อมเล่นกับ AI</option>
+  </select>
+  <button class="c" id="rot">กลับด้าน</button>
+  <button class="c" id="mir">สลับซ้าย-ขวา</button>
+</div>
+
+<details class="gem">
+  <summary>ตั้งค่า Gemini AI (เลือกตาเดินขั้นสูง)</summary>
+  <p class="note">เปิดใช้เพื่อให้ Gemini ช่วยเลือกตาเดินจากตัวเลือกที่ดีที่สุดของ Engine</p>
+  <input id="gKey" type="password" placeholder="Google API key" autocomplete="off">
+  <input id="gModel" type="text" placeholder="gemini-flash-latest" autocomplete="off">
+  <label class="chk"><input type="checkbox" id="gOn"> เปิดใช้ Gemini</label>
+  <label class="chk" style="margin-left:10px"><input type="checkbox" id="gHybrid" checked> โหมด Hybrid (เร็ว)</label>
+  <div class="bar"><button class="c p" id="gSave">บันทึก</button><span id="gMsg" class="note" style="margin:0"></span></div>
+</details>
+
+<p class="note">วิธีใช้: เปิดห้องเล่นบน <b>draughts.io/play/th/</b> → ระบบจะหากระดานให้อัตโนมัติ (กรอบสีเขียวบางๆ) → เลือก <b>ใครเริ่มเดินก่อน</b> แล้วเปิด <b>เดินให้อัตโนมัติ</b> ได้เลย</p>
+</main>
+<script src="gemini.js"></script>
+<script src="sidepanel.js"></script>
+</body>
+</html>

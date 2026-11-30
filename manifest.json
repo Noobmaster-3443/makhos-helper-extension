@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "ตัวช่วยเดินหมากฮอสไทย Pro v3.0 (draughts.io)",
+  "version": "3.0.0",
+  "description": "อ่านกระดาน draughts.io/play/th/ อัตโนมัติ (DOM + Vision) คิดตาเดินหมากฮอสไทยด้วย Web Worker + Gemini และคลิกเดินอัตโนมัติ",
+  "permissions": ["sidePanel", "storage", "activeTab", "scripting", "debugger"],
+  "host_permissions": [
+    "https://draughts.io/*",
+    "https://*.draughts.io/*",
+    "https://generativelanguage.googleapis.com/*"
+  ],
+  "action": { "default_title": "เปิดตัวช่วยเดินหมากฮอส Pro v3.0" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://draughts.io/*", "https://*.draughts.io/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
