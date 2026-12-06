@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Makhos AI Pro v6.0</title>
+<title>Makhos AI Pro v7.0</title>
 <style>
 :root {
   --bg: #f1f5f9;
@@ -22,9 +22,14 @@
   --primary-ink: #ffffff;
   --accent: #f59e0b;
   --accent-ink: #0f172a;
-  --danger: #ef4444;
   --shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
   color-scheme: light;
+}
+body.swap-colors {
+  --piece-opp: #0ea5e9;
+  --piece-opp-ring: #bae6fd;
+  --piece-me: #ef4444;
+  --piece-me-ring: #fecaca;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -43,6 +48,12 @@
     --shadow: 0 6px 18px -3px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
   }
+  body.swap-colors {
+    --piece-opp: #38bdf8;
+    --piece-opp-ring: #0c4a6e;
+    --piece-me: #f87171;
+    --piece-me-ring: #7f1d1d;
+  }
 }
 * { box-sizing: border-box; }
 body {
@@ -52,14 +63,15 @@ body {
   font: 400 14px/1.45 "Noto Sans Thai", "Inter", system-ui, -apple-system, sans-serif;
   display: flex;
   justify-content: center;
+  user-select: none;
 }
 main {
   width: 100%;
   max-width: 440px;
-  padding: 12px 13px 28px;
+  padding: 11px 12px 28px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 .header {
   display: flex;
@@ -68,17 +80,17 @@ main {
   padding: 2px 2px 0;
 }
 .header h1 {
-  font-size: 1.12rem;
+  font-size: 1.08rem;
   font-weight: 700;
   margin: 0;
   letter-spacing: -0.01em;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
 }
 .badge {
-  font-size: 0.7rem;
-  padding: 2px 9px;
+  font-size: 0.68rem;
+  padding: 2px 8px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--primary);
@@ -88,17 +100,17 @@ main {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 12px;
+  padding: 11px;
   box-shadow: var(--shadow);
 }
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  gap: 7px;
 }
 .field-label {
   display: block;
-  font-size: 0.73rem;
+  font-size: 0.72rem;
   color: var(--mute);
   margin-bottom: 3px;
   font-weight: 500;
@@ -106,8 +118,8 @@ main {
 select, input[type="text"], input[type="password"] {
   width: 100%;
   font: inherit;
-  font-size: 0.81rem;
-  padding: 7px 10px;
+  font-size: 0.8rem;
+  padding: 6px 9px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--card-sub);
@@ -123,31 +135,30 @@ select:focus, input:focus {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 9px;
-  padding-top: 9px;
+  gap: 7px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--border);
 }
 .switch-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.8rem;
+  gap: 5px;
+  font-size: 0.78rem;
   font-weight: 500;
   cursor: pointer;
-  user-select: none;
 }
 .switch-label input {
   accent-color: var(--primary);
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   cursor: pointer;
 }
 .btn {
   font: inherit;
-  font-size: 0.81rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  padding: 8px 12px;
+  padding: 7px 11px;
   border-radius: 11px;
   border: 1px solid var(--border);
   background: var(--card-sub);
@@ -157,7 +168,7 @@ select:focus, input:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
 }
 .btn:hover {
   background: color-mix(in srgb, var(--ink) 6%, var(--card-sub));
@@ -165,17 +176,22 @@ select:focus, input:focus {
 .btn:active {
   transform: scale(0.97);
 }
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
 .btn.primary {
   background: var(--primary);
   color: var(--primary-ink);
   border-color: var(--primary);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 28%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 26%, transparent);
 }
 .btn.accent {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 .btn.active-tool {
   background: color-mix(in srgb, var(--primary) 18%, var(--card-sub));
@@ -183,36 +199,50 @@ select:focus, input:focus {
   color: var(--primary);
 }
 .btn.sm {
-  padding: 5px 10px;
-  font-size: 0.76rem;
+  padding: 5px 9px;
+  font-size: 0.74rem;
   border-radius: 9px;
 }
 .status-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 6px;
+  margin-bottom: 5px;
 }
 #status {
   font-weight: 600;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   margin: 0;
   color: var(--ink);
 }
-.eval-score {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--mute);
+.meta-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   white-space: nowrap;
 }
+.piece-count {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--mute);
+  background: var(--card-sub);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.eval-score {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--primary);
+}
 .eval-track {
-  height: 6px;
+  height: 5px;
   background: var(--card-sub);
   border: 1px solid var(--border);
   border-radius: 999px;
   overflow: hidden;
-  margin-bottom: 9px;
+  margin-bottom: 8px;
 }
 .eval-fill {
   height: 100%;
@@ -227,6 +257,7 @@ select:focus, input:focus {
   aspect-ratio: 1 / 1;
   border-radius: 14px;
   overflow: hidden;
+  touch-action: none;
   box-shadow: inset 0 0 0 2px var(--board-dk), 0 4px 12px rgba(0,0,0,0.08);
 }
 #board {
@@ -271,7 +302,6 @@ select:focus, input:focus {
   line-height: 1;
   color: rgba(255, 255, 255, 0.42);
   pointer-events: none;
-  user-select: none;
 }
 .pc {
   position: relative;
@@ -279,7 +309,14 @@ select:focus, input:focus {
   aspect-ratio: 1;
   border-radius: 50%;
   pointer-events: none;
-  transition: transform 0.14s ease;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.pc.draggable {
+  cursor: grab;
+}
+.pc.dragging-src {
+  opacity: 0.28;
+  transform: scale(0.9);
 }
 .pc.w {
   background: var(--piece-opp);
@@ -296,6 +333,34 @@ select:focus, input:focus {
   border-radius: 50%;
   border: 3px solid #fde047;
 }
+/* ตัวหมากลอยตามเมาส์/นิ้วขณะลาก */
+#dragGhost {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  display: none;
+  transform: translate(-50%, -50%) scale(1.14);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.38);
+}
+#dragGhost.w {
+  background: var(--piece-opp);
+  box-shadow: inset 0 0 0 3.5px var(--piece-opp-ring), 0 10px 22px rgba(0, 0, 0, 0.38);
+}
+#dragGhost.b {
+  background: var(--piece-me);
+  box-shadow: inset 0 0 0 3.5px var(--piece-me-ring), 0 10px 22px rgba(0, 0, 0, 0.38);
+}
+#dragGhost.k::after {
+  content: "";
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  border: 3px solid #fde047;
+}
+
 @keyframes capPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75); }
   50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0); }
@@ -309,21 +374,49 @@ select:focus, input:focus {
 .sq.dest::before {
   content: "";
   position: absolute;
-  width: 28%;
+  width: 30%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.78);
 }
 .sq.hf, .sq.ht { box-shadow: inset 0 0 0 3.5px var(--accent); }
 .sq.ht { background: color-mix(in srgb, var(--board-dk) 62%, var(--accent)); }
 .sq.last { background: color-mix(in srgb, var(--board-dk) 82%, #ffffff); }
 
+/* แถบแสดงตัวเลือก Top-3 Moves */
+.top-moves {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+  min-height: 28px;
+}
+.move-pill {
+  flex: 1 1 0;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 5px 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card-sub);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.15s, background 0.15s;
+}
+.move-pill:hover, .move-pill.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card-sub));
+}
+
 .editor-bar {
   display: none;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 10px;
-  padding: 10px;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 9px;
   border-radius: 12px;
   background: var(--card-sub);
   border: 1px dashed var(--primary);
@@ -338,21 +431,25 @@ select:focus, input:focus {
 }
 .editor-tools .btn {
   flex: 1 1 auto;
-  padding: 5px 8px;
-  font-size: 0.75rem;
+  padding: 5px 7px;
+  font-size: 0.74rem;
 }
 
 .btn-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 8px;
 }
-.btn-row .btn {
-  flex: 1 1 auto;
+.btn-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
 }
 .sub-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -364,13 +461,13 @@ details.gem {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 10px 13px;
+  padding: 10px 12px;
   box-shadow: var(--shadow);
 }
 details.gem summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   list-style: none;
   display: flex;
   align-items: center;
@@ -378,32 +475,33 @@ details.gem summary {
 }
 details.gem summary::-webkit-details-marker { display: none; }
 .gem-body {
-  margin-top: 10px;
+  margin-top: 9px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
 }
 .note {
   color: var(--mute);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   margin: 0;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 kbd {
-  font: 600 0.72rem ui-monospace, monospace;
-  padding: 1px 5px;
-  border-radius: 5px;
+  font: 600 0.7rem ui-monospace, monospace;
+  padding: 1px 4px;
+  border-radius: 4px;
   background: var(--card-sub);
   border: 1px solid var(--border);
 }
 </style>
 </head>
 <body>
+<div id="dragGhost"></div>
 <main>
   <div class="header">
-    <h1>Makhos AI Pro <span class="badge">v6.0 Pro</span></h1>
-    <div style="display:flex;gap:6px">
-      <button class="btn sm" id="editBtn" title="จัดตำแหน่งตัวหมากเอง">✏️ จัดกระดาน</button>
+    <h1>Makhos AI Pro <span class="badge">v7.0 Drag+Combo</span></h1>
+    <div style="display:flex;gap:5px">
+      <button class="btn sm" id="editBtn" title="จัดตำแหน่งหรือลากย้ายหมากเอง">✏️ จัดกระดาน</button>
       <button class="btn primary sm" id="newTop">🔄 รีกระดาน</button>
     </div>
   </div>
@@ -426,9 +524,17 @@ kbd {
       </div>
     </div>
 
-    <div class="grid-2" style="margin-top:8px">
+    <div class="grid-2" style="margin-top:7px">
       <div>
-        <label class="field-label" for="thinkTime">ระดับความเก่ง AI</label>
+        <label class="field-label" for="playStyle">โหมดความฉลาด (สไตล์คิด)</label>
+        <select id="playStyle">
+          <option value="balanced" selected>⚖️ สมดุล (คุมเกมแน่น)</option>
+          <option value="aggressive">🔥 บุกต่อกิน (วางกับดัก/เสียสละ)</option>
+          <option value="endgame">👑 ปิดเกม (ต้อนฮอสจนมุม)</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label" for="thinkTime">เวลาคิดสูงสุด</label>
         <select id="thinkTime">
           <option value="400">ไว (0.4 วิ)</option>
           <option value="1500" selected>เก่ง (1.5 วิ)</option>
@@ -436,47 +542,47 @@ kbd {
           <option value="5000">แชมป์ (5.0 วิ)</option>
         </select>
       </div>
-      <div>
-        <label class="field-label" for="replyArrowChk">ลูกศรอ่านเกมล่วงหน้า</label>
-        <select id="replyArrowChk">
-          <option value="1" selected>🎯 แสดงตาโต้กลับคู่แข่ง</option>
-          <option value="0">➡️ แสดงเฉพาะตาเรา</option>
-        </select>
-      </div>
     </div>
 
     <div class="toggles">
       <label class="switch-label"><input type="checkbox" id="autoHintChk" checked> คิดอัตโนมัติ</label>
-      <label class="switch-label"><input type="checkbox" id="oneClickChk" checked> คลิกเดียวเดินเลย</label>
-      <label class="switch-label"><input type="checkbox" id="coordChk" checked> เลขช่อง 1-32</label>
+      <label class="switch-label"><input type="checkbox" id="oneClickChk" checked> คลิกเดียวเดิน</label>
+      <label class="switch-label"><input type="checkbox" id="coordChk" checked> เลข 1-32</label>
+      <label class="switch-label"><input type="checkbox" id="soundChk" checked> เสียง</label>
     </div>
   </div>
 
   <div class="card">
     <div class="status-bar">
       <p id="status" aria-live="polite">พร้อมใช้งาน</p>
-      <span class="eval-score" id="evalText">0.0</span>
+      <div class="meta-right">
+        <span class="piece-count" id="pieceCount">เรา 8 · คู่แข่ง 8</span>
+        <span class="eval-score" id="evalText">0.0</span>
+      </div>
     </div>
     <div class="eval-track" title="แถบประเมินความได้เปรียบ">
       <div class="eval-fill" id="evalBar"></div>
     </div>
 
-    <div class="board-wrap">
+    <div class="board-wrap" id="boardWrap">
       <div id="board"></div>
       <svg id="arrowSvg" viewBox="0 0 800 800"></svg>
     </div>
 
-    <!-- แผงเครื่องมือจัดกระดานด่วน (Quick Board Editor) -->
+    <!-- ตัวเลือก 3 อันดับแรก (ชี้เพื่อดูเส้นทาง / คลิกเพื่อเลือก) -->
+    <div class="top-moves" id="topMovesRow"></div>
+
+    <!-- แผงเครื่องมือจัดกระดานด่วน -->
     <div class="editor-bar" id="editorBar">
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <span style="font-size:0.78rem;font-weight:700;color:var(--primary)">✏️ โหมดจัดกระดาน: คลิกช่องสีเข้มเพื่อวาง/สลับหมาก</span>
+        <span style="font-size:0.76rem;font-weight:700;color:var(--primary)">✏️ จิ้มวาง หรือ ลากย้าย/ลากออกนอกกระดานเพื่อลบ</span>
         <button class="btn sm" id="clearBoardBtn">ล้างกระดาน</button>
       </div>
       <div class="editor-tools" id="editorTools">
         <button class="btn sm active-tool" data-brush="cycle">🔄 สลับวน</button>
-        <button class="btn sm" data-brush="-1">🔵 เบี้ยเรา</button>
+        <button class="btn sm" data-brush="-1">● เบี้ยเรา</button>
         <button class="btn sm" data-brush="-2">👑 ฮอสเรา</button>
-        <button class="btn sm" data-brush="1">🔴 เบี้ยคู่แข่ง</button>
+        <button class="btn sm" data-brush="1">● เบี้ยคู่แข่ง</button>
         <button class="btn sm" data-brush="2">👑 ฮอสคู่แข่ง</button>
         <button class="btn sm" data-brush="0">🧹 ลบ</button>
       </div>
@@ -486,19 +592,25 @@ kbd {
       </div>
     </div>
 
-    <div class="btn-row" id="playControls">
-      <button class="btn primary" id="hint">💡 ช่วยคิด</button>
-      <button class="btn accent" id="applyHint">⚡ เดินตามแนะนำ</button>
-      <button class="btn" id="undo">↩️ ย้อนกลับ</button>
-      <button class="btn" id="new">🔄 รีกระดาน</button>
+    <div id="playControls">
+      <div class="btn-row">
+        <button class="btn accent" id="applyHint">⚡ เดินตามแนะนำ (Space)</button>
+        <button class="btn" id="applyReplyBtn" disabled>🎯 คู่แข่งเดินตามคาด (Enter)</button>
+      </div>
+      <div class="btn-row-3">
+        <button class="btn primary" id="hint">💡 คิดใหม่</button>
+        <button class="btn" id="undo">↩️ ย้อนกลับ</button>
+        <button class="btn" id="new">🔄 รีกระดาน</button>
+      </div>
     </div>
 
     <div class="sub-bar">
-      <span class="note">คีย์ลัด: <kbd>Space</kbd> เดินตาม · <kbd>Z</kbd> ย้อน · <kbd>F</kbd> กลับด้าน</span>
-      <div style="display:flex;gap:5px">
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
         <button class="btn sm" id="rot" title="กลับด้านบน-ล่าง (F)">🔄 กลับด้าน</button>
         <button class="btn sm" id="mir" title="สลับช่องสีเข้มซ้าย-ขวา">↔️ สลับซ้าย-ขวา</button>
+        <button class="btn sm" id="swapColorBtn" title="สลับสีหมากฟ้า/แดงให้ตรงกับเว็บ">🎨 สลับสี</button>
       </div>
+      <label class="switch-label" style="font-size:0.74rem"><input type="checkbox" id="replyArrowChk" checked> ลูกศรคาดการณ์</label>
     </div>
   </div>
 
