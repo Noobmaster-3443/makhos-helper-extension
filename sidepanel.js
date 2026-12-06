@@ -1,4 +1,4 @@
-﻿const D4 = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+const D4 = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const idx = (r, c) => r * 8 + c, inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 const sideOf = p => p > 0 ? 1 : p < 0 ? -1 : 0, isK = p => Math.abs(p) === 2;
 
@@ -7,8 +7,8 @@ function newBoard() {
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       if ((r + c) % 2 === 1) {
-        if (r < 2) b[idx(r, c)] = -1;
-        else if (r > 5) b[idx(r, c)] = 1;
+        if (r < 2) b[idx(r, c)] = -1; // ฝั่งเรา (me = -1)
+        else if (r > 5) b[idx(r, c)] = 1; // ฝั่งคู่แข่ง (opp = 1)
       }
     }
   }
@@ -309,12 +309,12 @@ async function computeBestForMe() {
 
   $("status").textContent = "กำลังคำนวณตาที่ดีที่สุด…";
 
-  const timeMs = +$("thinkTime").value || 1200;
+  const timeMs = +$("thinkTime").value || 1500;
   const res = await askEngine(board, targetSide, timeMs, 24);
   if (gen !== gameGeneration || board.join(",") !== snap || over || !res.best) return;
 
   let chosen = res.best;
-  let sourceTag = res.book ? " · ตำราเปิดหมาก" : res.depth ? ` · ลึก ${res.depth}` : "";
+  let sourceTag = res.depth ? ` · ลึก ${res.depth}` : "";
   updateEvalBar(targetSide === me ? (res.score || 0) : -(res.score || 0));
 
   if (window.pickMove) {

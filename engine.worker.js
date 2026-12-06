@@ -1,4 +1,4 @@
-﻿// Web Worker: Thai Checkers (Makhos 8x8) PVS + 64-bit Zobrist TT + Killer/History + Quiescence
+// Web Worker: Thai Checkers (Makhos 8x8) PVS + 64-bit Zobrist TT + Mobility & Trap Evaluation
 const D4 = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const idx = (r, c) => r * 8 + c;
 const inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
@@ -90,6 +90,7 @@ function evalB(b) {
   let s = 0;
   let wMen = 0, bMen = 0;
   let wKings = 0, bKings = 0;
+  let wMob = 0, bMob = 0;
   const wPos = [], bPos = [];
 
   for (let i = 0; i < 64; i++) {
@@ -97,55 +98,94 @@ function evalB(b) {
     if (!p) continue;
     const sd = sideOf(p);
     const r = i >> 3, c = i & 7;
-    if (sd === 1) wPos.push([r, c, isK(p)]);
-    else bPos.push([r, c, isK(p)]);
+    const king = isK(p);
+    if (sd === 1) wPos.push([r, c, king]);
+    else bPos.push([r, c, king]);
 
     const cenC = 3.5 - Math.abs(c - 3.5);
     const cenR = 3.5 - Math.abs(r - 3.5);
-    const onMainDiag = (r + c === 7);
+    const isDeadCorner = (r === 0 && c === 7) || (r === 7 && c === 0);
+    const onMainDiag = (r + c === 7) && !isDeadCorner;
     const onDoubleDiag = (Math.abs(r - c) === 1);
 
-    if (isK(p)) {
+    if (king) {
       if (sd === 1) wKings++; else bKings++;
-      let kVal = 365 + cenC * 3 + cenR * 2;
-      if (onMainDiag) kVal += 38;
+      let kVal = 370 + cenC * 3.5 + cenR * 2.5;
+
+      // ห้ามเอาฮอสไปขังในมุมอับ (0,7) และ (7,0)
+      if (isDeadCorner) kVal -= 55;
+      else if (onMainDiag) kVal += 36;
       else if (onDoubleDiag) kVal += 18;
+
+      // เช็กช่องหนีรอบตัวฮอส (ป้องกันฮอสโดนล้อมตาย)
+      let escapeDirs = 0;
+      for (const [dr, dc] of D4) {
+        const nr = r + dr, nc = c + dc;
+        if (inb(nr, nc) && b[idx(nr, nc)] === 0) {
+          escapeDirs++;
+          if (sd === 1) wMob += 2; else bMob += 2;
+        }
+      }
+      if (escapeDirs === 0) kVal -= 150;
+      else if (escapeDirs === 1) kVal -= 42;
+
       s += sd * kVal;
     } else {
       if (sd === 1) wMen++; else bMen++;
       const adv = sd === 1 ? 7 - r : r;
-      let mVal = 100 + adv * 6.5 + cenC * 2.5;
+      let mVal = 100 + adv * 6.5 + cenC * 2.8;
 
-      if (adv === 6) mVal += 26;
-      else if (adv === 5) mVal += 14;
+      if (adv === 6) mVal += 28;
+      else if (adv === 5) mVal += 15;
 
+      // เบี้ยฐานกันฮอส (ไม่ให้โบนัสมุมอับ)
       if (adv === 0) {
-        mVal += 18;
-        if (c >= 1 && c <= 6) mVal += 6;
+        if (isDeadCorner) mVal -= 6;
+        else mVal += 18 + (c >= 2 && c <= 5 ? 6 : 0);
       } else if (c === 0 || c === 7) {
-        if (adv < 5) mVal -= 4;
+        if (adv < 5) mVal -= 5;
       }
 
+      // การผูกเบี้ยป้องกันการโดนกิน
       const backR = r + sd;
       if (backR >= 0 && backR < 8) {
-        if (c > 0 && sideOf(b[idx(backR, c - 1)]) === sd) mVal += 7;
-        if (c < 7 && sideOf(b[idx(backR, c + 1)]) === sd) mVal += 7;
+        if (c > 0 && sideOf(b[idx(backR, c - 1)]) === sd) mVal += 8;
+        if (c < 7 && sideOf(b[idx(backR, c + 1)]) === sd) mVal += 8;
+      }
+
+      // นับความคล่องตัว (ตาเดินว่างด้านหน้า)
+      const fwdR = r - sd;
+      if (fwdR >= 0 && fwdR < 8) {
+        if (c > 0 && b[idx(fwdR, c - 1)] === 0) {
+          if (sd === 1) wMob++; else bMob++;
+        }
+        if (c < 7 && b[idx(fwdR, c + 1)] === 0) {
+          if (sd === 1) wMob++; else bMob++;
+        }
       }
 
       s += sd * mVal;
     }
   }
 
+  // คะแนนความคล่องตัว & ลงโทษหนักหากใกล้โดนบีบจนอับตาเดิน
+  s += (wMob - bMob) * 4.5;
+  if (wMob <= 2) s -= (3 - wMob) * 32;
+  if (bMob <= 2) s += (3 - bMob) * 32;
+
   const wTotal = wMen + wKings;
   const bTotal = bMen + bKings;
 
-  if (wKings > 0 && bKings === 0) s += 75;
-  else if (bKings > 0 && wKings === 0) s -= 75;
+  // ได้เปรียบเมื่อมีฮอสอยู่ฝ่ายเดียว
+  if (wKings > 0 && bKings === 0) s += 80;
+  else if (bKings > 0 && wKings === 0) s -= 80;
 
+  // จูงใจให้แลกตัวเมื่อหมากนำ
   if (wTotal + bTotal <= 10 && wTotal !== bTotal) {
-    s += (wTotal - bTotal) * 24;
+    s += (wTotal - bTotal) * 26;
   }
 
+  // ช่วงท้ายเกม: นำฮอสไล่บีบเข้าประชิดตัวคู่แข่ง
   if (wTotal > bTotal && bTotal <= 3 && wKings > 0) {
     let distSum = 0;
     for (const [wr, wc, wk] of wPos) {
@@ -154,7 +194,7 @@ function evalB(b) {
         distSum += Math.abs(wr - br) + Math.abs(wc - bc);
       }
     }
-    s += Math.max(0, 28 - distSum * 2);
+    s += Math.max(0, 30 - distSum * 2);
   } else if (bTotal > wTotal && wTotal <= 3 && bKings > 0) {
     let distSum = 0;
     for (const [br, bc, bk] of bPos) {
@@ -163,22 +203,22 @@ function evalB(b) {
         distSum += Math.abs(wr - br) + Math.abs(wc - bc);
       }
     }
-    s -= Math.max(0, 28 - distSum * 2);
+    s -= Math.max(0, 30 - distSum * 2);
   }
 
   return s;
 }
 
 const TT = new Map();
-const TT_MAX = 180000;
+const TT_MAX = 200000;
 const KILLERS = Array.from({ length: 64 }, () => [null, null]);
 const HISTORY = Array.from({ length: 64 }, () => new Int32Array(64));
 
-let nodes = 0, deadline = 0, stop = false;
+let nodes = 0, deadline = 0, stop = false, allowTimeout = false;
 const moveKey = (m) => m.path.join("-");
 
 function search(b, side, d, a, beta, q, ply) {
-  if ((++nodes & 2047) === 0 && Date.now() > deadline) stop = true;
+  if (allowTimeout && (++nodes & 2047) === 0 && Date.now() > deadline) stop = true;
   if (stop) return 0;
 
   const origA = a;
@@ -279,33 +319,20 @@ function findBestMoves(b, side, ms, maxD) {
     for (let j = 0; j < 64; j++) HISTORY[i][j] >>= 2;
   }
 
-  const totalPieces = b.reduce((acc, v) => acc + (v !== 0 ? 1 : 0), 0);
-  const hasKings = b.some(v => Math.abs(v) === 2);
-  if (totalPieces === 16 && !hasKings) {
-    const centralOpenings = moves.filter(m => {
-      const toCol = m.path[1] & 7;
-      return toCol >= 2 && toCol <= 5;
-    });
-    if (centralOpenings.length > 0) {
-      const pick = centralOpenings[Math.floor(Math.random() * centralOpenings.length)];
-      return {
-        best: pick,
-        topMoves: centralOpenings.slice(0, 3).map(m => ({ move: m, score: 15 })),
-        depth: 0,
-        score: 15,
-        book: true
-      };
-    }
-  }
-
   const order = moves.map(m => ({ m, v: 0 }));
   nodes = 0;
   stop = false;
   deadline = Date.now() + ms;
-  let lastDepth = 0;
+
+  let committedTop = order.slice(0, 3).map(o => ({ move: o.m, score: 0 }));
+  let committedDepth = 0;
+  let committedScore = 0;
 
   for (let d = 1; d <= (maxD || 24); d++) {
+    allowTimeout = d > 1; // บังคับให้ Depth 1 คิดจนจบเสมอ
     let a = -Infinity;
+    const completedInIter = [];
+
     for (let i = 0; i < order.length; i++) {
       const o = order[i];
       const nb = applyMove(b, o.m, side);
@@ -320,24 +347,40 @@ function findBestMoves(b, side, ms, maxD) {
       }
       if (stop) break;
       o.v = v;
+      completedInIter.push({ move: o.m, score: v });
       if (v > a) a = v;
     }
-    if (stop) break;
+
+    if (stop) {
+      // หากหมดเวลากลางคัน แต่ตัวที่คิดเสร็จในรอบนี้เจอตาที่ดีกว่าตาที่เพิ่งคะแนนร่วง ให้ใช้ตัวที่ดีกว่าแทน
+      if (completedInIter.length >= 2) {
+        completedInIter.sort((x, y) => y.score - x.score);
+        if (completedInIter[0].score > committedScore - 30) {
+          committedTop = completedInIter.slice(0, 3);
+          committedScore = completedInIter[0].score;
+        }
+      }
+      break;
+    }
+
     order.sort((x, y) => y.v - x.v);
-    lastDepth = d;
-    if (Math.abs(order[0].v) > 9000) break;
+    committedDepth = d;
+    committedScore = order[0].v;
+    committedTop = order.slice(0, 3).map(o => ({ move: o.m, score: o.v }));
+
+    if (Math.abs(committedScore) > 9000) break;
   }
 
   return {
-    best: order[0].m,
-    topMoves: order.slice(0, 3).map(o => ({ move: o.m, score: o.v })),
-    depth: lastDepth,
-    score: order[0].v
+    best: committedTop[0].move,
+    topMoves: committedTop,
+    depth: committedDepth,
+    score: committedScore
   };
 }
 
 self.onmessage = (e) => {
   const { id, board, side, timeMs, maxDepth } = e.data;
-  const res = findBestMoves(board, side, timeMs || 1200, maxDepth || 24);
+  const res = findBestMoves(board, side, timeMs || 1500, maxDepth || 24);
   self.postMessage({ id, ...res });
 };

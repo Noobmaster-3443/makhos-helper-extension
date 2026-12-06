@@ -1,4 +1,4 @@
-﻿// Gemini AI Move Advisor
+// Gemini AI Move Advisor
 (() => {
   const $ = id => document.getElementById(id);
   const cfg = { key: "", model: "gemini-flash-latest", on: false, hybrid: true };
@@ -35,6 +35,13 @@
   window.pickMove = async (board, side, moves, topEngineMoves) => {
     if (!cfg.on || !cfg.key || moves.length < 2) return null;
 
+    // หากตัวเลือกอันดับ 1 คะแนนนำขาดอันดับ 2 เกิน 45 แต้ม ไม่ต้องเสี่ยงให้ LLM เปลี่ยนตาเดิน
+    if (cfg.hybrid && topEngineMoves && topEngineMoves.length >= 2) {
+      if (topEngineMoves[0].score - topEngineMoves[1].score > 45) {
+        return null;
+      }
+    }
+
     const candidates = (cfg.hybrid && topEngineMoves && topEngineMoves.length >= 2)
       ? topEngineMoves.map(t => t.move)
       : moves;
@@ -49,7 +56,13 @@
       rows.push(line);
     }
 
-    const list = candidates.map((m, i) => i + ": " + m.path.map(sqn).join(m.caps.length ? " x " : "-"));
+    const list = candidates.map((m, i) => {
+      const scoreTag = (cfg.hybrid && topEngineMoves && topEngineMoves[i])
+        ? ` (eval: ${topEngineMoves[i].score})`
+        : "";
+      return i + ": " + m.path.map(sqn).join(m.caps.length ? " x " : "-") + scoreTag;
+    });
+
     const prompt =
       "You are an expert Thai checkers (Makhos) player.\n" +
       "Board 8x8, files a-h left to right, ranks 8 (top) to 1 (bottom). w=white man, W=white king, b=black man, B=black king, .=empty playable square, _=unused square.\n" +
@@ -72,15 +85,11 @@
           generationConfig: { temperature: 0.15, responseMimeType: "application/json" }
         })
       });
-      if (!res.ok) {
-        let msg = "HTTP " + res.status;
-        try { const e = await res.json(); msg = (e.error && e.error.message) || msg; } catch (_) {}
-        throw new Error(String(msg).slice(0, 60));
-      }
+      if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       const text = ((data.candidates && data.candidates[0] && data.candidates[0].content.parts) || []).map(p => p.text || "").join("");
       const idx = JSON.parse(text.replace(/```json|```/g, "").trim()).index;
-      if (!Number.isInteger(idx) || !candidates[idx]) throw new Error("คำตอบไม่ถูกต้อง");
+      if (!Number.isInteger(idx) || !candidates[idx]) throw new Error("Invalid index");
       return candidates[idx];
     } finally {
       clearTimeout(timeout);
