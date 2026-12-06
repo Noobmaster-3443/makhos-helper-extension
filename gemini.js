@@ -1,4 +1,4 @@
-// ให้ Gemini เลือกตาเดินจากรายการตาที่เดินได้จริง หรือคัดเลือกจาก Top 3 ของ Engine
+﻿// Gemini AI Move Advisor
 (() => {
   const $ = id => document.getElementById(id);
   const cfg = { key: "", model: "gemini-flash-latest", on: false, hybrid: true };
@@ -27,8 +27,8 @@
         gOn: cfg.on,
         gHybrid: cfg.hybrid
       });
-      $("gMsg").textContent = "บันทึกแล้ว";
-      setTimeout(() => ($("gMsg").textContent = ""), 2000);
+      $("gMsg").textContent = "บันทึกการตั้งค่าแล้ว";
+      setTimeout(() => ($("gMsg").textContent = ""), 2200);
     };
   }
 
