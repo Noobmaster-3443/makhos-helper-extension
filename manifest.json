@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Makhos AI Pro v5.1 — Thai Checkers Engine",
-  "version": "5.1.0",
-  "description": "โปรแกรมช่วยคิดและวิเคราะห์หมากฮอสไทย 8×8 ความเร็วสูง เล่นคู่กับทุกเว็บไซต์ได้ทันที",
+  "name": "Makhos AI Pro v6.0 — Thai Checkers Engine + QoL",
+  "version": "6.0.0",
+  "description": "โปรแกรมช่วยคิดและวิเคราะห์หมากฮอสไทย 8×8 ความเร็วสูง พร้อมระบบคิดล่วงหน้า คลิกเดียวเดินเลย และโหมดจัดกระดานด่วน",
   "permissions": ["sidePanel", "storage"],
   "action": {
-    "default_title": "เปิด Makhos AI Pro v5.1"
+    "default_title": "เปิด Makhos AI Pro v6.0"
   },
   "side_panel": {
     "default_path": "sidepanel.html"

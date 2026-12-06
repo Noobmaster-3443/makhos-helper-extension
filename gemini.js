@@ -1,4 +1,4 @@
-// Gemini AI Move Advisor
+// Gemini AI Move Advisor (Optional)
 (() => {
   const $ = id => document.getElementById(id);
   const cfg = { key: "", model: "gemini-flash-latest", on: false, hybrid: true };
@@ -35,7 +35,6 @@
   window.pickMove = async (board, side, moves, topEngineMoves) => {
     if (!cfg.on || !cfg.key || moves.length < 2) return null;
 
-    // หากตัวเลือกอันดับ 1 คะแนนนำขาดอันดับ 2 เกิน 45 แต้ม ไม่ต้องเสี่ยงให้ LLM เปลี่ยนตาเดิน
     if (cfg.hybrid && topEngineMoves && topEngineMoves.length >= 2) {
       if (topEngineMoves[0].score - topEngineMoves[1].score > 45) {
         return null;

@@ -80,12 +80,17 @@ worker.onmessage = (e) => {
   }
 };
 
-function askEngine(board, side, timeMs, maxDepth) {
+function askEngine(board, side, timeMs, maxDepth, history) {
   return new Promise((resolve) => {
     const id = ++reqSeq;
     pendingWorkers.set(id, resolve);
-    worker.postMessage({ id, board, side, timeMs, maxDepth });
+    worker.postMessage({ cmd: "SEARCH", id, board, side, timeMs, maxDepth, history });
   });
+}
+
+// Pondering: สั่งให้ Worker คิดล่วงหน้าในพื้นหลังระหว่างรอคู่แข่ง
+function startPonder(board, oppSide) {
+  worker.postMessage({ cmd: "PONDER", board, side: oppSide, timeMs: 2200 });
 }
 
 const $ = id => document.getElementById(id);
@@ -97,6 +102,7 @@ let turn = me;
 let sel = null;
 let legal = [];
 let hint = null;
+let predictedReply = null;
 let last = [];
 let over = false;
 let hist = [];
@@ -104,21 +110,23 @@ let mode = "assist";
 let firstTurn = "me";
 let gameGeneration = 0;
 
-function dsq(i) {
-  let r = i >> 3, c = i & 7;
-  if (mir) c = 7 - c;
-  if (rot) { r = 7 - r; c = 7 - c; }
-  return "abcdefgh"[c] + (8 - r);
+// สถานะโหมดจัดกระดาน (Quick Board Editor)
+let editMode = false;
+let editBrush = "cycle";
+
+// แปลงดัชนี 0..63 เป็นเลขช่องมาตรฐานหมากฮอสไทย 1..32 ตามมุมมองหน้าจอปัจจุบัน
+function thaiSquareNum(i) {
+  let ir = i >> 3, ic = i & 7;
+  if (rot) { ir = 7 - ir; ic = 7 - ic; }
+  if (mir) ic = 7 - ic;
+  return ir * 4 + (ic >> 1) + 1;
 }
 
 function sqToSvgCenter(sqIdx) {
   let ir = sqIdx >> 3;
   let ic = sqIdx & 7;
+  if (rot) { ir = 7 - ir; ic = 7 - ic; }
   if (mir) ic = 7 - ic;
-  if (rot) {
-    ir = 7 - ir;
-    ic = 7 - ic;
-  }
   return {
     x: (ic + 0.5) * 100,
     y: (ir + 0.5) * 100
@@ -128,21 +136,40 @@ function sqToSvgCenter(sqIdx) {
 function drawArrowOverlay() {
   const svg = $("arrowSvg");
   svg.innerHTML = "";
-  if (!hint || !hint.path || hint.path.length < 2) return;
+  if (editMode || !hint || !hint.path || hint.path.length < 2) return;
 
-  const pts = hint.path.map(sqToSvgCenter);
   const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
   defs.innerHTML = `
     <marker id="makhos-arrowhead" markerWidth="4.2" markerHeight="4.2" refX="2.8" refY="2.1" orient="auto">
       <polygon points="0 0, 4.2 2.1, 0 4.2" fill="#fbbf24" />
     </marker>
+    <marker id="makhos-replyhead" markerWidth="3.8" markerHeight="3.8" refX="2.6" refY="1.9" orient="auto">
+      <polygon points="0 0, 3.8 1.9, 0 3.8" fill="rgba(248, 113, 113, 0.85)" />
+    </marker>
   `;
   svg.appendChild(defs);
 
+  // 1. วาดลูกศรรอง (ตาที่คาดว่าคู่แข่งจะเดินโต้กลับ)
+  if ($("replyArrowChk").value === "1" && predictedReply && predictedReply.path && predictedReply.path.length >= 2) {
+    const rPts = predictedReply.path.map(sqToSvgCenter);
+    const rPoly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    rPoly.setAttribute("points", rPts.map(p => `${p.x},${p.y}`).join(" "));
+    rPoly.setAttribute("fill", "none");
+    rPoly.setAttribute("stroke", "rgba(248, 113, 113, 0.72)");
+    rPoly.setAttribute("stroke-width", "9");
+    rPoly.setAttribute("stroke-dasharray", "16 12");
+    rPoly.setAttribute("stroke-linecap", "round");
+    rPoly.setAttribute("stroke-linejoin", "round");
+    rPoly.setAttribute("marker-end", "url(#makhos-replyhead)");
+    svg.appendChild(rPoly);
+  }
+
+  // 2. วาดลูกศรหลัก (ตาแนะนำของเรา)
+  const pts = hint.path.map(sqToSvgCenter);
   const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
   poly.setAttribute("points", pts.map(p => `${p.x},${p.y}`).join(" "));
   poly.setAttribute("fill", "none");
-  poly.setAttribute("stroke", "rgba(251, 191, 36, 0.92)");
+  poly.setAttribute("stroke", "rgba(251, 191, 36, 0.94)");
   poly.setAttribute("stroke-width", "14");
   poly.setAttribute("stroke-linecap", "round");
   poly.setAttribute("stroke-linejoin", "round");
@@ -177,7 +204,17 @@ function updateEvalBar(score) {
 function draw(msg) {
   const el = $("board");
   el.innerHTML = "";
-  const dests = sel === null ? [] : legal.filter(m => m.path[0] === sel).map(m => m.path[m.path.length - 1]);
+  const dests = (!editMode && sel !== null)
+    ? legal.filter(m => m.path[0] === sel).map(m => m.path[m.path.length - 1])
+    : [];
+
+  // ตัวหมากที่อยู่ในเงื่อนไขบังคับกิน
+  const forcedJumpOrigins = new Set();
+  if (!editMode && !over && legal.length > 0 && legal[0].caps.length > 0) {
+    for (const m of legal) forcedJumpOrigins.add(m.path[0]);
+  }
+
+  const showCoords = $("coordChk").checked;
 
   for (let k = 0; k < 64; k++) {
     let ir = k >> 3, ic = k & 7;
@@ -189,11 +226,20 @@ function draw(msg) {
     b.disabled = !d;
 
     if (d) {
-      if (i === sel) b.classList.add("sel");
-      if (dests.includes(i)) b.classList.add("dest");
-      if (last.includes(i)) b.classList.add("last");
-      if (hint && i === hint.path[0]) b.classList.add("hf");
-      if (hint && i === hint.path[hint.path.length - 1]) b.classList.add("ht");
+      if (showCoords) {
+        const numSpan = document.createElement("span");
+        numSpan.className = "sq-num";
+        numSpan.textContent = k >> 1 ? (k >> 1) + 1 : 1;
+        b.appendChild(numSpan);
+      }
+
+      if (!editMode) {
+        if (i === sel) b.classList.add("sel");
+        if (dests.includes(i)) b.classList.add("dest");
+        if (last.includes(i)) b.classList.add("last");
+        if (hint && i === hint.path[0]) b.classList.add("hf");
+        if (hint && i === hint.path[hint.path.length - 1]) b.classList.add("ht");
+      }
       b.onclick = () => onSquareClick(i);
     }
 
@@ -201,6 +247,7 @@ function draw(msg) {
     if (p) {
       const s = document.createElement("div");
       s.className = "pc " + (p > 0 ? "w" : "b") + (isK(p) ? " k" : "");
+      if (forcedJumpOrigins.has(i)) s.classList.add("must-cap");
       b.appendChild(s);
     }
     el.appendChild(b);
@@ -209,13 +256,28 @@ function draw(msg) {
   if (msg) $("status").textContent = msg;
 }
 
+function toggleEditMode(forceState) {
+  editMode = forceState !== undefined ? forceState : !editMode;
+  $("editBtn").classList.toggle("active-tool", editMode);
+  $("editorBar").classList.toggle("open", editMode);
+  $("playControls").style.display = editMode ? "none" : "flex";
+  sel = null;
+  hint = null;
+  predictedReply = null;
+  if (editMode) {
+    draw("✏️ คลิกช่องสีเข้มเพื่อแก้ไขตำแหน่งหมาก");
+  }
+}
+
 function reset() {
+  if (editMode) toggleEditMode(false);
   gameGeneration++;
   const gen = gameGeneration;
   board = newBoard();
   turn = (firstTurn === "me") ? me : -me;
   sel = null;
   hint = null;
+  predictedReply = null;
   last = [];
   over = false;
   hist = [];
@@ -225,12 +287,12 @@ function reset() {
   if (mode === "ai") {
     if (firstTurn === "opp") {
       draw("AI กำลังเดินเปิดเกม…");
-      askEngine(board, -me, +$("thinkTime").value, 24).then(res => {
+      askEngine(board, -me, +$("thinkTime").value, 26, hist).then(res => {
         if (gen !== gameGeneration || over) return;
         if (res && res.best) playLocalMove(res.best, -me);
       });
     } else {
-      draw("ตาคุณ · เลือกเบี้ยเพื่อเดิน");
+      draw("ตาคุณ · คลิกหมากเพื่อเดิน");
     }
   } else {
     if (firstTurn === "me") {
@@ -238,27 +300,57 @@ function reset() {
       if ($("autoHintChk").checked) computeBestForMe();
     } else {
       draw("ตาคู่แข่ง · กดเดินหมากคู่แข่งบนกระดาน");
+      startPonder(board, -me);
     }
   }
 }
 
 function onSquareClick(i) {
+  if (editMode) {
+    if (editBrush === "cycle") {
+      const cycleOrder = [0, -1, -2, 1, 2];
+      const curIdx = cycleOrder.indexOf(board[i]);
+      board[i] = cycleOrder[(curIdx + 1) % cycleOrder.length];
+    } else {
+      board[i] = Number(editBrush);
+    }
+    draw();
+    return;
+  }
+
   if (over) return;
   if (mode === "ai" && turn !== me) return;
 
+  // 1. กรณีเลือกตัวหมากไว้แล้ว และคลิกช่องปลายทาง
   const m = legal.find(m => sel !== null && m.path[0] === sel && m.path[m.path.length - 1] === i);
   if (m) return playLocalMove(m, turn);
 
-  if (legal.some(m => m.path[0] === i)) {
+  const oneClick = $("oneClickChk").checked;
+
+  // 2. คลิกที่ตัวหมากของฝ่ายที่กำลังเดิน
+  const movesFromSq = legal.filter(m => m.path[0] === i);
+  if (movesFromSq.length > 0) {
+    if (oneClick && movesFromSq.length === 1) {
+      return playLocalMove(movesFromSq[0], turn);
+    }
     sel = i;
     draw("เลือกช่องปลายทาง");
-  } else {
-    sel = null;
-    if (sideOf(board[i]) === turn) {
-      draw("ตัวนี้เดินไม่ได้ (มีตัวอื่นบังคับกิน)");
-    } else {
-      draw(turn === me ? "ตาคุณ · เลือกหมากฝั่งฟ้า" : "ตาคู่แข่ง · เลือกหมากฝั่งแดง");
+    return;
+  }
+
+  // 3. คลิกที่ช่องว่างปลายทางโดยตรง (One-Click Smart Destination)
+  if (oneClick && board[i] === 0) {
+    const movesToSq = legal.filter(m => m.path[m.path.length - 1] === i);
+    if (movesToSq.length === 1) {
+      return playLocalMove(movesToSq[0], turn);
     }
+  }
+
+  sel = null;
+  if (sideOf(board[i]) === turn) {
+    draw("⚠️ ตัวนี้เดินไม่ได้ (มีตัวอื่นบังคับกิน)");
+  } else {
+    draw(turn === me ? "ตาคุณ · เลือกหมากฝั่งฟ้า" : "ตาคู่แข่ง · เลือกหมากฝั่งแดง");
   }
 }
 
@@ -269,6 +361,7 @@ function playLocalMove(m, side) {
   last = [m.path[0], m.path[m.path.length - 1]];
   sel = null;
   hint = null;
+  predictedReply = null;
   turn = -side;
   legal = movesFor(board, turn);
 
@@ -278,9 +371,11 @@ function playLocalMove(m, side) {
     return draw(side === me ? "🎉 ฝ่ายคุณชนะแล้ว!" : "ฝ่ายคู่แข่งชนะ");
   }
 
+  const mustCapPrefix = legal[0].caps.length > 0 ? "⚠️ บังคับกิน! · " : "";
+
   if (mode === "ai" && turn === -me) {
     draw("AI กำลังคิด…");
-    askEngine(board, -me, +$("thinkTime").value, 24).then(res => {
+    askEngine(board, -me, +$("thinkTime").value, 26, hist).then(res => {
       if (gen !== gameGeneration || over) return;
       if (res && res.best) {
         updateEvalBar(-res.score);
@@ -288,15 +383,17 @@ function playLocalMove(m, side) {
       }
     });
   } else if (turn === me) {
-    draw("ตาคุณ · เลือกเบี้ยเพื่อเดิน");
+    draw(mustCapPrefix + "ตาคุณ · คลิกหมากเพื่อเดิน");
     if ($("autoHintChk").checked) computeBestForMe();
   } else {
-    draw("ตาคู่แข่ง · กดเดินหมากคู่แข่งบนกระดาน");
+    draw(mustCapPrefix + "ตาคู่แข่ง · กดเดินหมากคู่แข่งบนกระดาน");
+    // อุ่นเครื่องคิดล่วงหน้าในพื้นหลังระหว่างรอคู่แข่งเดิน
+    startPonder(board, -me);
   }
 }
 
 async function computeBestForMe() {
-  if (over) return;
+  if (over || editMode) return;
   const gen = gameGeneration;
   const snap = board.join(",");
   const targetSide = turn;
@@ -310,7 +407,7 @@ async function computeBestForMe() {
   $("status").textContent = "กำลังคำนวณตาที่ดีที่สุด…";
 
   const timeMs = +$("thinkTime").value || 1500;
-  const res = await askEngine(board, targetSide, timeMs, 24);
+  const res = await askEngine(board, targetSide, timeMs, 26, hist);
   if (gen !== gameGeneration || board.join(",") !== snap || over || !res.best) return;
 
   let chosen = res.best;
@@ -329,11 +426,14 @@ async function computeBestForMe() {
   }
 
   hint = chosen;
+  predictedReply = res.reply || null;
   sel = null;
-  const moveText = chosen.path.map(dsq).join(" → ") + (chosen.caps.length ? ` (กิน ${chosen.caps.length})` : "") + sourceTag;
-  draw("แนะนำ: " + moveText);
+  const moveNums = chosen.path.map(thaiSquareNum).join(" → ");
+  const capText = chosen.caps.length ? ` (กิน ${chosen.caps.length})` : "";
+  draw(`แนะนำ: ${moveNums}${capText}${sourceTag}`);
 }
 
+// Event Listeners
 $("firstTurn").onchange = () => {
   firstTurn = $("firstTurn").value;
   reset();
@@ -345,15 +445,18 @@ $("mode").onchange = () => {
 };
 
 $("autoHintChk").onchange = () => {
-  if ($("autoHintChk").checked && turn === me && !hint && !over) {
+  if ($("autoHintChk").checked && turn === me && !hint && !over && !editMode) {
     computeBestForMe();
   }
 };
 
+$("coordChk").onchange = () => draw();
+$("replyArrowChk").onchange = () => drawArrowOverlay();
+
 $("hint").onclick = () => computeBestForMe();
 
 $("applyHint").onclick = () => {
-  if (over) return;
+  if (over || editMode) return;
   if (hint) {
     playLocalMove(hint, turn);
   } else {
@@ -365,7 +468,7 @@ $("new").onclick = reset;
 $("newTop").onclick = reset;
 
 $("undo").onclick = () => {
-  if (!hist.length) return;
+  if (!hist.length || editMode) return;
   gameGeneration++;
   let h = hist.pop();
   if (mode === "ai" && h.turn !== me && hist.length > 0) {
@@ -377,11 +480,75 @@ $("undo").onclick = () => {
   over = false;
   sel = null;
   hint = null;
+  predictedReply = null;
   legal = movesFor(board, turn);
   draw(turn === me ? "ย้อนกลับแล้ว · ตาคุณ" : "ย้อนกลับแล้ว · ตาคู่แข่ง");
 };
 
 $("rot").onclick = () => { rot = !rot; draw(); };
 $("mir").onclick = () => { mir = !mir; draw(); };
+
+// Quick Board Editor Events
+$("editBtn").onclick = () => toggleEditMode();
+$("clearBoardBtn").onclick = () => {
+  board = Array(64).fill(0);
+  draw("ล้างกระดานแล้ว · จิ้มวางตัวหมาก");
+};
+
+$("editorTools").onclick = (e) => {
+  const btn = e.target.closest("[data-brush]");
+  if (!btn) return;
+  editBrush = btn.getAttribute("data-brush");
+  $("editorTools").querySelectorAll(".btn").forEach(b => b.classList.remove("active-tool"));
+  btn.classList.add("active-tool");
+};
+
+function finishEdit(nextTurn) {
+  gameGeneration++;
+  turn = nextTurn;
+  sel = null;
+  hint = null;
+  predictedReply = null;
+  last = [];
+  over = false;
+  hist = [];
+  legal = movesFor(board, turn);
+  toggleEditMode(false);
+  if (!legal.length) {
+    over = true;
+    draw("ตำแหน่งนี้ไม่มีตาเดินแล้ว");
+    return;
+  }
+  if (turn === me) {
+    draw("จัดกระดานเสร็จ · ตาคุณ");
+    if ($("autoHintChk").checked) computeBestForMe();
+  } else {
+    draw("จัดกระดานเสร็จ · ตาคู่แข่ง");
+    startPonder(board, -me);
+  }
+}
+
+$("doneEditMe").onclick = () => finishEdit(me);
+$("doneEditOpp").onclick = () => finishEdit(-me);
+
+// คีย์ลัด (Hotkeys)
+document.addEventListener("keydown", (e) => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) {
+    return;
+  }
+  if (e.code === "Space") {
+    e.preventDefault();
+    $("applyHint").click();
+  } else if (e.key === "z" || e.key === "Z" || e.key === "Backspace") {
+    e.preventDefault();
+    $("undo").click();
+  } else if (e.key === "h" || e.key === "H") {
+    e.preventDefault();
+    $("hint").click();
+  } else if (e.key === "f" || e.key === "F") {
+    e.preventDefault();
+    $("rot").click();
+  }
+});
 
 reset();

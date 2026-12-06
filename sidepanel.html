@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Makhos AI Pro v5.1</title>
+<title>Makhos AI Pro v6.0</title>
 <style>
 :root {
   --bg: #f1f5f9;
@@ -22,6 +22,7 @@
   --primary-ink: #ffffff;
   --accent: #f59e0b;
   --accent-ink: #0f172a;
+  --danger: #ef4444;
   --shadow: 0 4px 14px -2px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
   color-scheme: light;
 }
@@ -55,10 +56,10 @@ body {
 main {
   width: 100%;
   max-width: 440px;
-  padding: 14px 14px 28px;
+  padding: 12px 13px 28px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 .header {
   display: flex;
@@ -67,17 +68,17 @@ main {
   padding: 2px 2px 0;
 }
 .header h1 {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 700;
   margin: 0;
   letter-spacing: -0.01em;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 .badge {
-  font-size: 0.72rem;
-  padding: 3px 10px;
+  font-size: 0.7rem;
+  padding: 2px 9px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--primary);
@@ -87,7 +88,7 @@ main {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 13px;
+  padding: 12px;
   box-shadow: var(--shadow);
 }
 .grid-2 {
@@ -97,17 +98,17 @@ main {
 }
 .field-label {
   display: block;
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   color: var(--mute);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
   font-weight: 500;
 }
 select, input[type="text"], input[type="password"] {
   width: 100%;
   font: inherit;
-  font-size: 0.82rem;
-  padding: 8px 11px;
-  border-radius: 11px;
+  font-size: 0.81rem;
+  padding: 7px 10px;
+  border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--card-sub);
   color: var(--ink);
@@ -119,33 +120,34 @@ select:focus, input:focus {
 }
 .toggles {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 9px;
+  padding-top: 9px;
   border-top: 1px solid var(--border);
 }
 .switch-label {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 0.82rem;
+  gap: 6px;
+  font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
 }
 .switch-label input {
   accent-color: var(--primary);
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   cursor: pointer;
 }
 .btn {
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   font-weight: 600;
-  padding: 8px 13px;
+  padding: 8px 12px;
   border-radius: 11px;
   border: 1px solid var(--border);
   background: var(--card-sub);
@@ -167,20 +169,22 @@ select:focus, input:focus {
   background: var(--primary);
   color: var(--primary-ink);
   border-color: var(--primary);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 30%, transparent);
-}
-.btn.primary:hover {
-  filter: brightness(1.05);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary) 28%, transparent);
 }
 .btn.accent {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.btn.active-tool {
+  background: color-mix(in srgb, var(--primary) 18%, var(--card-sub));
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .btn.sm {
-  padding: 6px 11px;
-  font-size: 0.78rem;
+  padding: 5px 10px;
+  font-size: 0.76rem;
   border-radius: 9px;
 }
 .status-bar {
@@ -188,16 +192,16 @@ select:focus, input:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 #status {
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   margin: 0;
   color: var(--ink);
 }
 .eval-score {
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--mute);
   white-space: nowrap;
@@ -208,7 +212,7 @@ select:focus, input:focus {
   border: 1px solid var(--border);
   border-radius: 999px;
   overflow: hidden;
-  margin-bottom: 10px;
+  margin-bottom: 9px;
 }
 .eval-fill {
   height: 100%;
@@ -258,13 +262,24 @@ select:focus, input:focus {
   background: var(--board-dk);
   cursor: pointer;
 }
+.sq-num {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.42);
+  pointer-events: none;
+  user-select: none;
+}
 .pc {
   position: relative;
   width: 74%;
   aspect-ratio: 1;
   border-radius: 50%;
   pointer-events: none;
-  transition: transform 0.15s ease;
+  transition: transform 0.14s ease;
 }
 .pc.w {
   background: var(--piece-opp);
@@ -281,6 +296,15 @@ select:focus, input:focus {
   border-radius: 50%;
   border: 3px solid #fde047;
 }
+@keyframes capPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.75); }
+  50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0); }
+}
+.pc.must-cap {
+  animation: capPulse 1.35s infinite;
+  outline: 2.5px solid #fbbf24;
+  outline-offset: 1px;
+}
 .sq.sel { box-shadow: inset 0 0 0 3px #ffffff; }
 .sq.dest::before {
   content: "";
@@ -288,11 +312,35 @@ select:focus, input:focus {
   width: 28%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.75);
 }
 .sq.hf, .sq.ht { box-shadow: inset 0 0 0 3.5px var(--accent); }
 .sq.ht { background: color-mix(in srgb, var(--board-dk) 62%, var(--accent)); }
 .sq.last { background: color-mix(in srgb, var(--board-dk) 82%, #ffffff); }
+
+.editor-bar {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--card-sub);
+  border: 1px dashed var(--primary);
+}
+.editor-bar.open {
+  display: flex;
+}
+.editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.editor-tools .btn {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  font-size: 0.75rem;
+}
 
 .btn-row {
   display: flex;
@@ -303,17 +351,26 @@ select:focus, input:focus {
 .btn-row .btn {
   flex: 1 1 auto;
 }
+.sub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
 details.gem {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 11px 13px;
+  padding: 10px 13px;
   box-shadow: var(--shadow);
 }
 details.gem summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   list-style: none;
   display: flex;
   align-items: center;
@@ -328,35 +385,27 @@ details.gem summary::-webkit-details-marker { display: none; }
 }
 .note {
   color: var(--mute);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   margin: 0;
   line-height: 1.5;
 }
-.legend {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.76rem;
-  color: var(--mute);
-}
-.legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.legend i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  display: inline-block;
+kbd {
+  font: 600 0.72rem ui-monospace, monospace;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--card-sub);
+  border: 1px solid var(--border);
 }
 </style>
 </head>
 <body>
 <main>
   <div class="header">
-    <h1>Makhos AI Pro <span class="badge">v5.1 Engine</span></h1>
-    <button class="btn primary sm" id="newTop">🔄 รีกระดาน</button>
+    <h1>Makhos AI Pro <span class="badge">v6.0 Pro</span></h1>
+    <div style="display:flex;gap:6px">
+      <button class="btn sm" id="editBtn" title="จัดตำแหน่งตัวหมากเอง">✏️ จัดกระดาน</button>
+      <button class="btn primary sm" id="newTop">🔄 รีกระดาน</button>
+    </div>
   </div>
 
   <div class="card">
@@ -387,22 +436,19 @@ details.gem summary::-webkit-details-marker { display: none; }
           <option value="5000">แชมป์ (5.0 วิ)</option>
         </select>
       </div>
-      <div style="display:flex;align-items:flex-end">
-        <label class="switch-label" style="padding-bottom:8px">
-          <input type="checkbox" id="autoHintChk" checked> คิดให้อัตโนมัติเมื่อถึงตาฉัน
-        </label>
+      <div>
+        <label class="field-label" for="replyArrowChk">ลูกศรอ่านเกมล่วงหน้า</label>
+        <select id="replyArrowChk">
+          <option value="1" selected>🎯 แสดงตาโต้กลับคู่แข่ง</option>
+          <option value="0">➡️ แสดงเฉพาะตาเรา</option>
+        </select>
       </div>
     </div>
 
     <div class="toggles">
-      <div class="legend">
-        <span><i style="background:var(--piece-me)"></i> หมากเรา</span>
-        <span><i style="background:var(--piece-opp)"></i> คู่แข่ง</span>
-      </div>
-      <div style="display:flex;gap:6px">
-        <button class="btn sm" id="rot" title="กลับด้านบน-ล่าง">🔄 กลับด้าน</button>
-        <button class="btn sm" id="mir" title="สลับช่องสีเข้มซ้าย-ขวา">↔️ สลับซ้าย-ขวา</button>
-      </div>
+      <label class="switch-label"><input type="checkbox" id="autoHintChk" checked> คิดอัตโนมัติ</label>
+      <label class="switch-label"><input type="checkbox" id="oneClickChk" checked> คลิกเดียวเดินเลย</label>
+      <label class="switch-label"><input type="checkbox" id="coordChk" checked> เลขช่อง 1-32</label>
     </div>
   </div>
 
@@ -414,23 +460,52 @@ details.gem summary::-webkit-details-marker { display: none; }
     <div class="eval-track" title="แถบประเมินความได้เปรียบ">
       <div class="eval-fill" id="evalBar"></div>
     </div>
+
     <div class="board-wrap">
       <div id="board"></div>
       <svg id="arrowSvg" viewBox="0 0 800 800"></svg>
     </div>
 
-    <div class="btn-row">
+    <!-- แผงเครื่องมือจัดกระดานด่วน (Quick Board Editor) -->
+    <div class="editor-bar" id="editorBar">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span style="font-size:0.78rem;font-weight:700;color:var(--primary)">✏️ โหมดจัดกระดาน: คลิกช่องสีเข้มเพื่อวาง/สลับหมาก</span>
+        <button class="btn sm" id="clearBoardBtn">ล้างกระดาน</button>
+      </div>
+      <div class="editor-tools" id="editorTools">
+        <button class="btn sm active-tool" data-brush="cycle">🔄 สลับวน</button>
+        <button class="btn sm" data-brush="-1">🔵 เบี้ยเรา</button>
+        <button class="btn sm" data-brush="-2">👑 ฮอสเรา</button>
+        <button class="btn sm" data-brush="1">🔴 เบี้ยคู่แข่ง</button>
+        <button class="btn sm" data-brush="2">👑 ฮอสคู่แข่ง</button>
+        <button class="btn sm" data-brush="0">🧹 ลบ</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn primary sm" style="flex:1" id="doneEditMe">✅ เสร็จ (ถึงตาเรา)</button>
+        <button class="btn accent sm" style="flex:1" id="doneEditOpp">✅ เสร็จ (ตาคู่แข่ง)</button>
+      </div>
+    </div>
+
+    <div class="btn-row" id="playControls">
       <button class="btn primary" id="hint">💡 ช่วยคิด</button>
       <button class="btn accent" id="applyHint">⚡ เดินตามแนะนำ</button>
       <button class="btn" id="undo">↩️ ย้อนกลับ</button>
       <button class="btn" id="new">🔄 รีกระดาน</button>
     </div>
+
+    <div class="sub-bar">
+      <span class="note">คีย์ลัด: <kbd>Space</kbd> เดินตาม · <kbd>Z</kbd> ย้อน · <kbd>F</kbd> กลับด้าน</span>
+      <div style="display:flex;gap:5px">
+        <button class="btn sm" id="rot" title="กลับด้านบน-ล่าง (F)">🔄 กลับด้าน</button>
+        <button class="btn sm" id="mir" title="สลับช่องสีเข้มซ้าย-ขวา">↔️ สลับซ้าย-ขวา</button>
+      </div>
+    </div>
   </div>
 
   <details class="gem">
-    <summary>✨ ตั้งค่า Gemini AI (เสริมการตัดสินใจ) <span>▾</span></summary>
+    <summary>✨ ตั้งค่า Gemini AI (เสริมการตัดสินใจ — ไม่บังคับ) <span>▾</span></summary>
     <div class="gem-body">
-      <p class="note">เชื่อมต่อ Gemini API เพื่อให้ AI ช่วยคัดเลือกตาเดินที่เฉียบคมที่สุดจากตัวเลือกของ Engine</p>
+      <p class="note">เชื่อมต่อ Gemini API เพื่อให้ AI ช่วยคัดเลือกตาเดินจากตัวเลือกของ Engine (ปิดไว้ระบบก็ใช้ Pure Engine เต็มกำลัง)</p>
       <input id="gKey" type="password" placeholder="วาง Google Gemini API Key ที่นี่" autocomplete="off">
       <input id="gModel" type="text" placeholder="gemini-flash-latest" autocomplete="off">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -441,10 +516,6 @@ details.gem summary::-webkit-details-marker { display: none; }
       <span id="gMsg" class="note" style="color:var(--primary);font-weight:600"></span>
     </div>
   </details>
-
-  <p class="note" style="padding:0 4px">
-    <b>วิธีเล่นคู่กับเว็บ:</b> กดเดินตาของคู่แข่งบนกระดานนี้ ระบบจะชี้ลูกศรตาโต้กลับที่ดีที่สุดให้ทันที จากนั้นคุณกดเดินบนเว็บจริง แล้วกด <b>⚡ เดินตามแนะนำ</b> เพื่ออัปเดตกระดานต่อได้เลยครับ
-  </p>
 </main>
 <script src="gemini.js"></script>
 <script src="sidepanel.js"></script>
