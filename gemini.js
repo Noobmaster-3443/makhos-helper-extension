@@ -1,97 +1,102 @@
-// Gemini AI Move Advisor (Optional)
-(() => {
-  const $ = id => document.getElementById(id);
-  const cfg = { key: "", model: "gemini-flash-latest", on: false, hybrid: true };
-  const sqn = i => "abcdefgh"[i & 7] + (8 - (i >> 3));
+// gemini.js - Optional Gemini API Hybrid Evaluator for Close Positions
 
-  chrome.storage.local.get(["gKey", "gModel", "gOn", "gHybrid"]).then(v => {
-    cfg.key = v.gKey || "";
-    cfg.model = v.gModel || cfg.model;
-    cfg.on = !!v.gOn;
-    cfg.hybrid = v.gHybrid !== undefined ? !!v.gHybrid : true;
-    if ($("gKey")) $("gKey").value = cfg.key;
-    if ($("gModel")) $("gModel").value = cfg.model;
-    if ($("gOn")) $("gOn").checked = cfg.on;
-    if ($("gHybrid")) $("gHybrid").checked = cfg.hybrid;
-  });
+window.MakHosGemini = (() => {
+  const PIECE_CHAR = {
+    0: '.',
+    1: 'w', // เบี้ยเรา (My Man)
+    2: 'W', // ฮอสเรา (My King)
+    '-1': 'b', // เบี้ยคู่แข่ง (Opp Man)
+    '-2': 'B'  // ฮอสคู่แข่ง (Opp King)
+  };
 
-  if ($("gSave")) {
-    $("gSave").onclick = async () => {
-      cfg.key = $("gKey").value.trim();
-      cfg.model = $("gModel").value.trim() || "gemini-flash-latest";
-      cfg.on = $("gOn").checked;
-      cfg.hybrid = $("gHybrid").checked;
-      await chrome.storage.local.set({
-        gKey: cfg.key,
-        gModel: cfg.model,
-        gOn: cfg.on,
-        gHybrid: cfg.hybrid
-      });
-      $("gMsg").textContent = "บันทึกการตั้งค่าแล้ว";
-      setTimeout(() => ($("gMsg").textContent = ""), 2200);
-    };
+  function boardToAscii(board) {
+    let lines = ['  0 1 2 3 4 5 6 7'];
+    for (let r = 0; r < 8; r++) {
+      let rowStr = `${r} `;
+      for (let c = 0; c < 8; c++) {
+        rowStr += (PIECE_CHAR[board[r * 8 + c]] || '.') + ' ';
+      }
+      lines.push(rowStr.trimEnd());
+    }
+    return lines.join('\n');
   }
 
-  window.pickMove = async (board, side, moves, topEngineMoves) => {
-    if (!cfg.on || !cfg.key || moves.length < 2) return null;
+  function formatMove(move) {
+    return move.path.map(([r, c]) => `(${r},${c})`).join(' -> ');
+  }
 
-    if (cfg.hybrid && topEngineMoves && topEngineMoves.length >= 2) {
-      if (topEngineMoves[0].score - topEngineMoves[1].score > 45) {
-        return null;
-      }
+  async function chooseHybridMove(board, topMoves, settings) {
+    if (!settings?.hybridMode || !settings?.apiKey || !topMoves || topMoves.length < 2) {
+      return {
+        selectedMove: topMoves?.[0]?.move || null,
+        selectedIndex: 0,
+        usedGemini: false,
+        reason: ''
+      };
     }
 
-    const candidates = (cfg.hybrid && topEngineMoves && topEngineMoves.length >= 2)
-      ? topEngineMoves.map(t => t.move)
-      : moves;
-
-    const rows = ["  abcdefgh"];
-    for (let r = 0; r < 8; r++) {
-      let line = (8 - r) + " ";
-      for (let c = 0; c < 8; c++) {
-        const p = board[r * 8 + c];
-        line += p === 1 ? "w" : p === 2 ? "W" : p === -1 ? "b" : p === -2 ? "B" : (r + c) % 2 ? "." : "_";
-      }
-      rows.push(line);
+    // Only invoke Gemini when top 2 candidate moves are close in PVS score (within 40 cp)
+    const diff = Math.abs(topMoves[0].score - topMoves[1].score);
+    if (diff > 40) {
+      return {
+        selectedMove: topMoves[0].move,
+        selectedIndex: 0,
+        usedGemini: false,
+        reason: 'ตาเดินนำขาด (ใช้ผลจาก PVS โดยตรง)'
+      };
     }
 
-    const list = candidates.map((m, i) => {
-      const scoreTag = (cfg.hybrid && topEngineMoves && topEngineMoves[i])
-        ? ` (eval: ${topEngineMoves[i].score})`
-        : "";
-      return i + ": " + m.path.map(sqn).join(m.caps.length ? " x " : "-") + scoreTag;
-    });
+    const candidatesText = topMoves
+      .map((item, idx) => `Option ${idx}: ${formatMove(item.move)} (PVS Score: ${item.score})`)
+      .join('\n');
 
-    const prompt =
-      "You are an expert Thai checkers (Makhos) player.\n" +
-      "Board 8x8, files a-h left to right, ranks 8 (top) to 1 (bottom). w=white man, W=white king, b=black man, B=black king, .=empty playable square, _=unused square.\n" +
-      "White moves up (toward rank 8); black moves down. Men step/capture diagonally forward only. Kings move any distance diagonally and land directly behind the captured piece. Captures are mandatory.\n\n" +
-      rows.join("\n") + "\n\n" +
-      "You play " + (side === 1 ? "White" : "Black") + ". Candidate moves:\n" + list.join("\n") + "\n\n" +
-      'Choose the strongest move. Reply with JSON only: {"index": <number>}';
+    const prompt = `คุณคือเซียนหมากฮอสไทย (Thai Checkers 8x8) กำลังช่วยเลือกตาเดินที่ดีที่สุดในจังหวะที่คะแนนสูสี
+สัญลักษณ์กระดาน: w = เบี้ยเรา (เดินขึ้นแถว 0), W = ฮอสเรา (เดินทแยงยาวได้), b = เบี้ยคู่แข่ง (เดินลงแถว 7), B = ฮอสคู่แข่ง, . = ช่องว่าง
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3500);
+กระดานปัจจุบัน:
+${boardToAscii(board)}
+
+ตัวเลือกตาเดินสูสีจากเอนจิน PVS:
+${candidatesText}
+
+จงเลือก Option ที่ได้เปรียบเชิงตำแหน่ง คุมเส้นทแยงยาว หรือเตรียมเข้าฮอสได้ดีที่สุด ตอบเป็น JSON เท่านั้นในรูปแบบ:
+{"chosenIndex": 0, "reason": "เหตุผลสั้นๆ ภาษาไทยไม่เกิน 1 ประโยค"}`;
 
     try {
-      const url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(cfg.model) + ":generateContent";
-      const res = await fetch(url, {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.key },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.15, responseMimeType: "application/json" }
-        })
+      const response = await new Promise((resolve) => {
+        chrome.runtime.sendMessage(
+          {
+            type: 'GEMINI_HYBRID_EVAL',
+            payload: { apiKey: settings.apiKey, prompt }
+          },
+          (res) => resolve(res || { error: 'No response' })
+        );
       });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      const text = ((data.candidates && data.candidates[0] && data.candidates[0].content.parts) || []).map(p => p.text || "").join("");
-      const idx = JSON.parse(text.replace(/```json|```/g, "").trim()).index;
-      if (!Number.isInteger(idx) || !candidates[idx]) throw new Error("Invalid index");
-      return candidates[idx];
-    } finally {
-      clearTimeout(timeout);
+
+      if (response.error) {
+        throw new Error(response.error);
+      }
+
+      const parsed = JSON.parse(response.rawText);
+      const idx = Number.isInteger(parsed.chosenIndex) && topMoves[parsed.chosenIndex]
+        ? parsed.chosenIndex
+        : 0;
+
+      return {
+        selectedMove: topMoves[idx].move,
+        selectedIndex: idx,
+        usedGemini: true,
+        reason: parsed.reason || 'Gemini เลือกตาเดินที่คุมตำแหน่งดีกว่า'
+      };
+    } catch (err) {
+      return {
+        selectedMove: topMoves[0].move,
+        selectedIndex: 0,
+        usedGemini: false,
+        reason: `Hybrid fallback (${err.message})`
+      };
     }
-  };
+  }
+
+  return { chooseHybridMove, formatMove };
 })();
