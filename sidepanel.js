@@ -1,4 +1,4 @@
-const D4 = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+﻿const D4 = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const idx = (r, c) => r * 8 + c, inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 const sideOf = p => p > 0 ? 1 : p < 0 ? -1 : 0, isK = p => Math.abs(p) === 2;
 
@@ -14,8 +14,6 @@ function newBoard() {
   }
   return b;
 }
-
-const INITIAL_ME_BOTTOM_SIG = newBoard().join(",");
 
 function jumps(b, side, from, r, c, king, path, got, out) {
   const dirs = king ? D4 : [[-side, -1], [-side, 1]];
@@ -90,27 +88,8 @@ function askEngine(board, side, timeMs, maxDepth) {
   });
 }
 
-async function sendToGameTab(payload) {
-  try {
-    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tabs || !tabs[0] || !tabs[0].id) return null;
-    const tabId = tabs[0].id;
-    try {
-      return await chrome.tabs.sendMessage(tabId, payload);
-    } catch (_) {
-      await chrome.scripting.executeScript({
-        target: { tabId, allFrames: false },
-        files: ["content.js"]
-      });
-      return await chrome.tabs.sendMessage(tabId, payload);
-    }
-  } catch (e) {
-    return null;
-  }
-}
-
 const $ = id => document.getElementById(id);
-const me = -1; // ฝั่งล่างของเราใช้ -1 เสมอ (สีฟ้าด้านล่าง, คู่แข่งสีแดงด้านบน)
+const me = -1;
 let rot = true;
 let mir = false;
 let board = newBoard();
@@ -121,10 +100,9 @@ let hint = null;
 let last = [];
 let over = false;
 let hist = [];
-let mode = "draughts";
+let mode = "assist";
 let firstTurn = "me";
-let lastBoardSig = "";
-let expectedBoardSigAfterMyMove = "";
+let gameGeneration = 0;
 
 function dsq(i) {
   let r = i >> 3, c = i & 7;
@@ -133,10 +111,67 @@ function dsq(i) {
   return "abcdefgh"[c] + (8 - r);
 }
 
+function sqToSvgCenter(sqIdx) {
+  let ir = sqIdx >> 3;
+  let ic = sqIdx & 7;
+  if (mir) ic = 7 - ic;
+  if (rot) {
+    ir = 7 - ir;
+    ic = 7 - ic;
+  }
+  return {
+    x: (ic + 0.5) * 100,
+    y: (ir + 0.5) * 100
+  };
+}
+
+function drawArrowOverlay() {
+  const svg = $("arrowSvg");
+  svg.innerHTML = "";
+  if (!hint || !hint.path || hint.path.length < 2) return;
+
+  const pts = hint.path.map(sqToSvgCenter);
+  const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+  defs.innerHTML = `
+    <marker id="makhos-arrowhead" markerWidth="4.2" markerHeight="4.2" refX="2.8" refY="2.1" orient="auto">
+      <polygon points="0 0, 4.2 2.1, 0 4.2" fill="#fbbf24" />
+    </marker>
+  `;
+  svg.appendChild(defs);
+
+  const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  poly.setAttribute("points", pts.map(p => `${p.x},${p.y}`).join(" "));
+  poly.setAttribute("fill", "none");
+  poly.setAttribute("stroke", "rgba(251, 191, 36, 0.92)");
+  poly.setAttribute("stroke-width", "14");
+  poly.setAttribute("stroke-linecap", "round");
+  poly.setAttribute("stroke-linejoin", "round");
+  poly.setAttribute("marker-end", "url(#makhos-arrowhead)");
+  svg.appendChild(poly);
+
+  for (let i = 1; i < pts.length - 1; i++) {
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    dot.setAttribute("cx", pts[i].x);
+    dot.setAttribute("cy", pts[i].y);
+    dot.setAttribute("r", "11");
+    dot.setAttribute("fill", "#10b981");
+    dot.setAttribute("stroke", "#ffffff");
+    dot.setAttribute("stroke-width", "3");
+    svg.appendChild(dot);
+  }
+}
+
 function updateEvalBar(score) {
   const clamped = Math.max(-600, Math.min(600, score));
   const pct = 50 + (clamped / 600) * 45;
   $("evalBar").style.width = pct.toFixed(1) + "%";
+
+  if (Math.abs(score) > 9000) {
+    $("evalText").textContent = score > 0 ? "ชนะแน่นอน" : "เป็นรองหนัก";
+  } else {
+    const pawns = (score / 100).toFixed(1);
+    $("evalText").textContent = (score > 0 ? "+" : "") + pawns;
+  }
 }
 
 function draw(msg) {
@@ -170,10 +205,13 @@ function draw(msg) {
     }
     el.appendChild(b);
   }
+  drawArrowOverlay();
   if (msg) $("status").textContent = msg;
 }
 
 function reset() {
+  gameGeneration++;
+  const gen = gameGeneration;
   board = newBoard();
   turn = (firstTurn === "me") ? me : -me;
   sel = null;
@@ -181,39 +219,51 @@ function reset() {
   last = [];
   over = false;
   hist = [];
-  lastBoardSig = "";
-  expectedBoardSigAfterMyMove = "";
   legal = movesFor(board, turn);
   updateEvalBar(0);
 
-  sendToGameTab({ type: "SHOW_HINT", move: null });
-
   if (mode === "ai") {
     if (firstTurn === "opp") {
-      draw("AI เริ่มเดินก่อน…");
-      askEngine(board, -me, +$("thinkTime").value, 18).then(res => {
+      draw("AI กำลังเดินเปิดเกม…");
+      askEngine(board, -me, +$("thinkTime").value, 24).then(res => {
+        if (gen !== gameGeneration || over) return;
         if (res && res.best) playLocalMove(res.best, -me);
       });
     } else {
-      draw("ตาคุณ (เริ่มก่อน)");
+      draw("ตาคุณ · เลือกเบี้ยเพื่อเดิน");
     }
   } else {
-    draw(firstTurn === "me" ? "พร้อมสแกน (คุณเริ่มเดินก่อน)" : "พร้อมสแกน (รอคู่แข่งเริ่มเดินก่อน)");
-    if ($("autoScanChk").checked) {
-      sendToGameTab({ type: "SET_AUTO_SCAN", enabled: true, mySide: me });
+    if (firstTurn === "me") {
+      draw("ตาคุณ (เริ่มก่อน)");
+      if ($("autoHintChk").checked) computeBestForMe();
+    } else {
+      draw("ตาคู่แข่ง · กดเดินหมากคู่แข่งบนกระดาน");
     }
   }
 }
 
 function onSquareClick(i) {
   if (over) return;
+  if (mode === "ai" && turn !== me) return;
+
   const m = legal.find(m => sel !== null && m.path[0] === sel && m.path[m.path.length - 1] === i);
   if (m) return playLocalMove(m, turn);
-  sel = legal.some(m => m.path[0] === i) ? i : null;
-  draw(sel === null && sideOf(board[i]) === turn ? "ตัวนี้เดินไม่ได้ (มีตัวอื่นต้องกิน)" : "เลือกช่องปลายทาง");
+
+  if (legal.some(m => m.path[0] === i)) {
+    sel = i;
+    draw("เลือกช่องปลายทาง");
+  } else {
+    sel = null;
+    if (sideOf(board[i]) === turn) {
+      draw("ตัวนี้เดินไม่ได้ (มีตัวอื่นบังคับกิน)");
+    } else {
+      draw(turn === me ? "ตาคุณ · เลือกหมากฝั่งฟ้า" : "ตาคู่แข่ง · เลือกหมากฝั่งแดง");
+    }
+  }
 }
 
 function playLocalMove(m, side) {
+  const gen = gameGeneration;
   hist.push({ board: board.slice(), last: last.slice(), turn });
   board = applyMove(board, m, side);
   last = [m.path[0], m.path[m.path.length - 1]];
@@ -224,193 +274,114 @@ function playLocalMove(m, side) {
 
   if (!legal.length) {
     over = true;
-    return draw(side === me ? "ฝ่ายคุณชนะ!" : "อีกฝ่ายชนะ");
+    updateEvalBar(side === me ? 10000 : -10000);
+    return draw(side === me ? "🎉 ฝ่ายคุณชนะแล้ว!" : "ฝ่ายคู่แข่งชนะ");
   }
 
   if (mode === "ai" && turn === -me) {
     draw("AI กำลังคิด…");
-    askEngine(board, -me, +$("thinkTime").value, 18).then(res => {
-      if (res && res.best) playLocalMove(res.best, -me);
+    askEngine(board, -me, +$("thinkTime").value, 24).then(res => {
+      if (gen !== gameGeneration || over) return;
+      if (res && res.best) {
+        updateEvalBar(-res.score);
+        playLocalMove(res.best, -me);
+      }
     });
+  } else if (turn === me) {
+    draw("ตาคุณ · เลือกเบี้ยเพื่อเดิน");
+    if ($("autoHintChk").checked) computeBestForMe();
   } else {
-    draw(turn === me ? "ตาคุณ" : "ตาคู่แข่ง");
+    draw("ตาคู่แข่ง · กดเดินหมากคู่แข่งบนกระดาน");
   }
 }
 
-async function computeBestForMe(autoExecuteOnWeb = false) {
+async function computeBestForMe() {
   if (over) return;
-  turn = me;
-  legal = movesFor(board, me);
+  const gen = gameGeneration;
+  const snap = board.join(",");
+  const targetSide = turn;
+  legal = movesFor(board, targetSide);
+
   if (!legal.length) {
     over = true;
     return draw("ไม่มีตาเดินแล้ว");
   }
 
-  const snap = board.join(",");
   $("status").textContent = "กำลังคำนวณตาที่ดีที่สุด…";
 
   const timeMs = +$("thinkTime").value || 1200;
-  const res = await askEngine(board, me, timeMs, 20);
-  if (board.join(",") !== snap || over || !res.best) return;
+  const res = await askEngine(board, targetSide, timeMs, 24);
+  if (gen !== gameGeneration || board.join(",") !== snap || over || !res.best) return;
 
   let chosen = res.best;
-  let sourceTag = res.depth ? ` · ลึก ${res.depth} ตา` : "";
-  updateEvalBar(res.score || 0);
+  let sourceTag = res.book ? " · ตำราเปิดหมาก" : res.depth ? ` · ลึก ${res.depth}` : "";
+  updateEvalBar(targetSide === me ? (res.score || 0) : -(res.score || 0));
 
   if (window.pickMove) {
     try {
-      const gMove = await window.pickMove(board, me, legal, res.topMoves);
+      const gMove = await window.pickMove(board, targetSide, legal, res.topMoves);
       if (gMove) {
         chosen = gMove;
-        sourceTag = " · Gemini AI";
+        sourceTag = " · Gemini";
       }
-    } catch (err) {
-      sourceTag += " (Gemini ข้าม)";
-    }
-    if (board.join(",") !== snap || over) return;
+    } catch (_) {}
+    if (gen !== gameGeneration || board.join(",") !== snap || over) return;
   }
 
   hint = chosen;
   sel = null;
   const moveText = chosen.path.map(dsq).join(" → ") + (chosen.caps.length ? ` (กิน ${chosen.caps.length})` : "") + sourceTag;
   draw("แนะนำ: " + moveText);
-
-  if (autoExecuteOnWeb || $("autoClickChk").checked) {
-    $("status").textContent = "กำลังคลิกเดิน: " + moveText;
-    const nextBoard = applyMove(board, chosen, me);
-    expectedBoardSigAfterMyMove = nextBoard.join(",");
-
-    const execRes = await sendToGameTab({ type: "EXECUTE_MOVE", move: chosen });
-    if (execRes && execRes.ok === false) {
-      expectedBoardSigAfterMyMove = "";
-      $("status").textContent = "คลิกไม่สำเร็จ: " + (execRes.error || "ไม่ทราบสาเหตุ");
-    } else {
-      board = nextBoard;
-      last = [chosen.path[0], chosen.path[chosen.path.length - 1]];
-      hint = null;
-      draw("เดินแล้ว · รอคู่แข่งเดินตาถัดไป…");
-    }
-  } else {
-    await sendToGameTab({ type: "SHOW_HINT", move: chosen });
-  }
 }
-
-async function checkGameTabConnection() {
-  const res = await sendToGameTab({ type: "GET_STATUS" });
-  if (res && res.ok) {
-    $("connDot").classList.add("on");
-    if (res.boardFound) {
-      const srcLabel = res.boardSource === "AUTO_DOM" ? "ตรวจจับกระดานอัตโนมัติแล้ว" : "ล็อกกรอบกระดานแล้ว";
-      $("connText").textContent = `เชื่อมต่อ draughts.io (${srcLabel})`;
-    } else {
-      $("connText").textContent = "เชื่อมต่อหน้าเว็บแล้ว · รอเข้าห้องเล่นหมากฮอส";
-    }
-    if ($("autoScanChk").checked && !res.autoScan) {
-      sendToGameTab({ type: "SET_AUTO_SCAN", enabled: true, mySide: me });
-    }
-  } else {
-    $("connDot").classList.remove("on");
-    $("connText").textContent = "เปิดหน้า https://draughts.io/play/th/ เพื่อเชื่อมต่อ";
-  }
-}
-
-chrome.runtime.onMessage.addListener((msg) => {
-  if (!msg) return;
-  if (msg.type === "CALIBRATION_DONE") {
-    if (msg.ok) {
-      $("connText").textContent = "ล็อกกรอบกระดานสำเร็จ!";
-      $("autoScanChk").checked = true;
-      sendToGameTab({ type: "SET_AUTO_SCAN", enabled: true, mySide: me });
-    } else {
-      $("status").textContent = msg.error || "ล็อกกรอบไม่สำเร็จ";
-    }
-  } else if (msg.type === "BOARD_SCANNED" && Array.isArray(msg.board)) {
-    const sig = msg.board.join(",");
-    if (sig === lastBoardSig && !msg.force) return;
-    lastBoardSig = sig;
-
-    board = msg.board.slice();
-    turn = me;
-    sel = null;
-    hint = null;
-    over = false;
-    legal = movesFor(board, me);
-
-    const myCnt = board.filter(x => x < 0).length;
-    const oppCnt = board.filter(x => x > 0).length;
-    const modeTag = msg.mode === "DOM" ? "DOM" : "ภาพ";
-
-    if (sig === INITIAL_ME_BOTTOM_SIG && firstTurn === "opp" && !msg.forceManualCompute) {
-      draw(`กระดานเริ่มเกม (${myCnt} ต่อ ${oppCnt}) · รอคู่แข่งเริ่มเดินก่อน…`);
-      return;
-    }
-
-    if (expectedBoardSigAfterMyMove && sig === expectedBoardSigAfterMyMove && !msg.forceManualCompute) {
-      draw(`เรา ${myCnt} ตัว · คู่แข่ง ${oppCnt} ตัว · รอคู่แข่งเดิน…`);
-      return;
-    }
-
-    expectedBoardSigAfterMyMove = "";
-    draw(`อัปเดตกระดาน [${modeTag}] (เรา ${myCnt} · คู่แข่ง ${oppCnt})`);
-
-    if (legal.length > 0) {
-      computeBestForMe($("autoClickChk").checked);
-    }
-  }
-});
 
 $("firstTurn").onchange = () => {
   firstTurn = $("firstTurn").value;
-  lastBoardSig = "";
-  expectedBoardSigAfterMyMove = "";
-  if (mode === "ai") {
-    reset();
-  } else {
-    draw(firstTurn === "me" ? "เปลี่ยนเป็น: ฉันเริ่มเดินก่อน" : "เปลี่ยนเป็น: รอคู่แข่งเริ่มเดินก่อน");
-    sendToGameTab({ type: "SCAN_NOW", mySide: me });
-  }
+  reset();
 };
 
-$("calibBtn").onclick = async () => {
-  const res = await sendToGameTab({ type: "START_CALIBRATION" });
-  if (!res) $("status").textContent = "กรุณาเปิดหน้า https://draughts.io/play/th/ ก่อน";
-  else $("status").textContent = "คลิกมุมซ้ายบน และ มุมขวาล่าง บนกระดานเกม";
-};
-
-$("autoScanChk").onchange = async () => {
-  const enabled = $("autoScanChk").checked;
-  await sendToGameTab({ type: "SET_AUTO_SCAN", enabled, mySide: me });
-};
-
-$("scanNowBtn").onclick = async () => {
-  lastBoardSig = "";
-  expectedBoardSigAfterMyMove = "";
-  const res = await sendToGameTab({ type: "SCAN_NOW", mySide: me });
-  if (!res || !res.ok) {
-    $("status").textContent = "ยังไม่พบกระดานเกม (ลองกดเริ่มเกมใน draughts.io ก่อน)";
-  }
-};
-
-$("hint").onclick = () => computeBestForMe(false);
-$("execNow").onclick = () => {
-  if (hint) sendToGameTab({ type: "EXECUTE_MOVE", move: hint });
-  else computeBestForMe(true);
-};
-$("new").onclick = reset;
-$("undo").onclick = () => {
-  if (!hist.length) return;
-  const h = hist.pop();
-  board = h.board; last = h.last; turn = h.turn; over = false; sel = null; hint = null;
-  legal = movesFor(board, turn);
-  draw("ย้อนกลับ 1 ตา");
-};
 $("mode").onchange = () => {
   mode = $("mode").value;
   reset();
 };
+
+$("autoHintChk").onchange = () => {
+  if ($("autoHintChk").checked && turn === me && !hint && !over) {
+    computeBestForMe();
+  }
+};
+
+$("hint").onclick = () => computeBestForMe();
+
+$("applyHint").onclick = () => {
+  if (over) return;
+  if (hint) {
+    playLocalMove(hint, turn);
+  } else {
+    computeBestForMe();
+  }
+};
+
+$("new").onclick = reset;
+$("newTop").onclick = reset;
+
+$("undo").onclick = () => {
+  if (!hist.length) return;
+  gameGeneration++;
+  let h = hist.pop();
+  if (mode === "ai" && h.turn !== me && hist.length > 0) {
+    h = hist.pop();
+  }
+  board = h.board;
+  last = h.last;
+  turn = h.turn;
+  over = false;
+  sel = null;
+  hint = null;
+  legal = movesFor(board, turn);
+  draw(turn === me ? "ย้อนกลับแล้ว · ตาคุณ" : "ย้อนกลับแล้ว · ตาคู่แข่ง");
+};
+
 $("rot").onclick = () => { rot = !rot; draw(); };
 $("mir").onclick = () => { mir = !mir; draw(); };
 
-checkGameTabConnection();
-setInterval(checkGameTabConnection, 2500);
 reset();
