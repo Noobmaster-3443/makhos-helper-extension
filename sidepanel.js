@@ -7,8 +7,8 @@ function newBoard() {
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
       if ((r + c) % 2 === 1) {
-        if (r < 2) b[idx(r, c)] = -1; // ฝั่งเรา (me = -1)
-        else if (r > 5) b[idx(r, c)] = 1; // ฝั่งคู่แข่ง (opp = 1)
+        if (r < 2) b[idx(r, c)] = -1;
+        else if (r > 5) b[idx(r, c)] = 1;
       }
     }
   }
@@ -67,7 +67,6 @@ function applyMove(b, m, side) {
   return nb;
 }
 
-// Web Audio API Sound Effects (ไม่ใช้ไฟล์เสียงภายนอก)
 let audioCtx = null;
 function playTone(type) {
   if (!$("soundChk") || !$("soundChk").checked) return;
@@ -153,11 +152,9 @@ let firstTurn = "me";
 let playStyle = "balanced";
 let gameGeneration = 0;
 
-// Quick Board Editor State
 let editMode = false;
 let editBrush = "cycle";
 
-// Drag & Drop State
 let dragStartSq = null;
 let dragStartX = 0;
 let dragStartY = 0;
@@ -214,7 +211,6 @@ function drawArrowOverlay(overrideHint) {
   `;
   svg.appendChild(defs);
 
-  // ลูกศรรอง (ตาที่คาดว่าคู่แข่งจะเดินโต้กลับ)
   if (!overrideHint && $("replyArrowChk").checked && predictedReply && predictedReply.path && predictedReply.path.length >= 2) {
     const rPts = predictedReply.path.map(sqToSvgCenter);
     const rPoly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
@@ -229,7 +225,6 @@ function drawArrowOverlay(overrideHint) {
     svg.appendChild(rPoly);
   }
 
-  // ลูกศรหลัก (ตาแนะนำของเรา)
   const pts = activeHint.path.map(sqToSvgCenter);
   const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
   poly.setAttribute("points", pts.map(p => `${p.x},${p.y}`).join(" "));
@@ -369,7 +364,6 @@ function draw(msg) {
   if (msg) $("status").textContent = msg;
 }
 
-// ระบบลากวาง (Smooth Pointer Drag & Drop + Click Fallback)
 const boardWrap = $("boardWrap");
 
 boardWrap.addEventListener("pointerdown", (e) => {
@@ -432,7 +426,6 @@ window.addEventListener("pointerup", (e) => {
 
   if (editMode) {
     if (targetSq === null) {
-      // ลากออกนอกกระดาน = ลบหมากตัวนั้น
       board[startSq] = 0;
       playTone("move");
     } else if (targetSq !== startSq) {
@@ -445,7 +438,6 @@ window.addEventListener("pointerup", (e) => {
     return;
   }
 
-  // โหมดเล่นปกติ: ตรวจจับการวางลงช่องปลายทางที่ถูกกติกา
   if (targetSq !== null && targetSq !== startSq) {
     const m = legal.find(m => m.path[0] === startSq && m.path[m.path.length - 1] === targetSq);
     if (m) {
@@ -454,7 +446,6 @@ window.addEventListener("pointerup", (e) => {
     }
   }
 
-  // วางผิดช่อง: ดีดกลับตำแหน่งเดิม
   sel = null;
   draw("วางผิดช่อง · ลากไปช่องที่มีจุดสีขาว");
 });
@@ -629,7 +620,7 @@ async function computeBestForMe() {
     return draw("ไม่มีตาเดินแล้ว");
   }
 
-  const styleLabel = playStyle === "aggressive" ? " (โหมดบุกต่อกิน)" : playStyle === "endgame" ? " (โหมดปิดเกม)" : "";
+  const styleLabel = playStyle === "aggressive" ? " (กลหมากต่อกิน)" : playStyle === "endgame" ? " (โหมดปิดเกม)" : "";
   $("status").textContent = "กำลังคำนวณ" + styleLabel + "…";
 
   const timeMs = +$("thinkTime").value || 1500;
@@ -660,7 +651,6 @@ async function computeBestForMe() {
   draw(`แนะนำ: ${moveNums}${capText}${sourceTag}`);
 }
 
-// Event Listeners
 $("firstTurn").onchange = () => {
   firstTurn = $("firstTurn").value;
   reset();
@@ -741,7 +731,6 @@ $("swapColorBtn").onclick = () => {
   saveState();
 };
 
-// Quick Board Editor Events
 $("editBtn").onclick = () => toggleEditMode();
 $("clearBoardBtn").onclick = () => {
   board = Array(64).fill(0);
@@ -788,7 +777,6 @@ function finishEdit(nextTurn) {
 $("doneEditMe").onclick = () => finishEdit(me);
 $("doneEditOpp").onclick = () => finishEdit(-me);
 
-// คีย์ลัด (Hotkeys)
 document.addEventListener("keydown", (e) => {
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) {
     return;
@@ -811,7 +799,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// โหลดการตั้งค่าและสถานะกระดานล่าสุดอัตโนมัติ
 chrome.storage.local.get(["mkState"]).then(data => {
   const st = data.mkState;
   if (st && Array.isArray(st.board) && st.board.length === 64) {

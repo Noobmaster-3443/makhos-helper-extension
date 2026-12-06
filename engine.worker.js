@@ -1,4 +1,4 @@
-// Web Worker: Thai Checkers (Makhos 8x8) Zero-GC PVS + Tactical Sacrifice/Multi-Capture Mode + Pondering
+// Web Worker: Thai Checkers (Makhos 8x8) Zero-GC PVS + Verified Tactical Sacrifice & Multi-Capture Engine
 const D4 = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const idx = (r, c) => (r << 3) | c;
 const inb = (r, c) => (r & ~7) === 0 && (c & ~7) === 0;
@@ -77,7 +77,24 @@ function movesFor(b, side) {
   return steps;
 }
 
-// เช็กเร็วว่าฝ่าย side มีจังหวะบังคับกินหรือไม่ (ใช้จัดลำดับตาโยนเหยื่อล่อ)
+// ค้นหาเฉพาะตาเดินเข้าฮอสทันที (ใช้ใน Quiescence Search เพื่อเห็นจังหวะเสียสละเปิดทางเข้าฮอส)
+function promoStepsFor(b, side) {
+  const promos = [];
+  const targetRow = side === 1 ? 0 : 7;
+  const startRow = side === 1 ? 1 : 6;
+  for (let c = 0; c < 8; c++) {
+    const i = idx(startRow, c);
+    if (b[i] !== side) continue;
+    if (c > 0 && b[idx(targetRow, c - 1)] === 0) {
+      promos.push({ path: [i, idx(targetRow, c - 1)], caps: [] });
+    }
+    if (c < 7 && b[idx(targetRow, c + 1)] === 0) {
+      promos.push({ path: [i, idx(targetRow, c + 1)], caps: [] });
+    }
+  }
+  return promos;
+}
+
 function hasAnyCapture(b, side) {
   for (let i = 0; i < 64; i++) {
     const p = b[i];
@@ -104,7 +121,7 @@ function hasAnyCapture(b, side) {
   return false;
 }
 
-const BOARD_STACK = Array.from({ length: 88 }, () => new Int8Array(64));
+const BOARD_STACK = Array.from({ length: 96 }, () => new Int8Array(64));
 
 function applyMoveInto(src, dst, m, side) {
   dst.set(src);
@@ -117,7 +134,22 @@ function applyMoveInto(src, dst, m, side) {
   return dst;
 }
 
-// style: 0 = balanced, 1 = aggressive (บุกต่อกิน/ยอมเสียหมากวางกับดัก), 2 = endgame (ไล่ต้อนปิดเกม)
+function getNetMaterial(b, perspectiveSide) {
+  let wMat = 0, bMat = 0;
+  for (let i = 0; i < 64; i++) {
+    const p = b[i];
+    if (p === 1) wMat += 100;
+    else if (p === 2) wMat += 385;
+    else if (p === -1) bMat += 100;
+    else if (p === -2) bMat += 385;
+  }
+  return perspectiveSide === 1 ? (wMat - bMat) : (bMat - wMat);
+}
+
+let rootSideGlobal = -1;
+let rootNetMatGlobal = 0;
+
+// style: 0 = balanced, 1 = aggressive (วางกับดัก/เสียสละเฉพาะเมื่อคำนวณเห็นกำไรจริง), 2 = endgame (ไล่ต้อนปิดเกม)
 function evalB(b, style) {
   const isAggro = style === 1;
   const isEndgameFocus = style === 2;
@@ -145,11 +177,11 @@ function evalB(b, style) {
 
     if (king) {
       if (sd === 1) wKings++; else bKings++;
-      let kVal = (isAggro ? 410 : 375) + cenC * 3.5 + cenR * 2.5;
+      let kVal = (isEndgameFocus ? 400 : 385) + cenC * 3.0 + cenR * 2.2;
 
-      if (isDeadCorner) kVal -= 60;
-      else if (onMainDiag) kVal += (isAggro ? 46 : 38);
-      else if (onDoubleDiag) kVal += 20;
+      if (isDeadCorner) kVal -= 55;
+      else if (onMainDiag) kVal += 36;
+      else if (onDoubleDiag) kVal += 18;
 
       let escapeDirs = 0;
       for (let d = 0; d < 4; d++) {
@@ -166,69 +198,78 @@ function evalB(b, style) {
     } else {
       if (sd === 1) wMen++; else bMen++;
       const adv = sd === 1 ? 7 - r : r;
-      let mVal = 100 + adv * (isAggro ? 8.8 : 6.5) + cenC * (isAggro ? 3.4 : 2.8);
+      // คุมน้ำหนักตำแหน่งให้สมดุล เพื่อไม่ให้ยอมเสียหมากฟรี 100 แต้มแลกกับทรงสวยลอยๆ
+      let mVal = 100 + adv * (isAggro ? 6.2 : 5.5) + cenC * 2.5;
 
-      // จังหวะใกล้เข้าฮอส (โหมดบุกจะให้ราคาสูงมาก ยอมเสีย 1-2 ตัวเพื่อทะลวงเข้าฮอส)
-      if (adv === 6) mVal += (isAggro ? 48 : 30);
-      else if (adv === 5) mVal += (isAggro ? 26 : 16);
-      else if (adv === 4 && isAggro) mVal += 12;
+      // ให้โบนัสเฉพาะเบี้ยที่จ่อเข้าฮอสและมีช่องว่างเดินเข้าได้จริง
+      const fwdR = r - sd;
+      const canStepLeft = fwdR >= 0 && fwdR < 8 && c > 0 && b[idx(fwdR, c - 1)] === 0;
+      const canStepRight = fwdR >= 0 && fwdR < 8 && c < 7 && b[idx(fwdR, c + 1)] === 0;
 
-      // เบี้ยฐานกันฮอส (โหมดบุกจะไม่กั๊กเบี้ยฐานไว้แน่นเกินไป เพื่อให้หนุนขึ้นไปต่อกิน)
-      if (adv === 0) {
-        if (isDeadCorner) mVal -= 6;
-        else mVal += (isAggro ? 10 : 18) + (c >= 2 && c <= 5 ? (isAggro ? 4 : 7) : 0);
-      } else if (c === 0 || c === 7) {
-        if (adv < 5) mVal -= 5;
+      if (adv === 6 && (canStepLeft || canStepRight)) {
+        mVal += (isAggro ? 34 : 26);
+      } else if (adv === 5 && (canStepLeft || canStepRight)) {
+        mVal += (isAggro ? 16 : 12);
       }
 
-      // การผูกเบี้ยและสร้างฐานซ้อน (Battery) สำหรับโยนล่อและต่อกินต่อเนื่อง
+      if (adv === 0) {
+        if (isDeadCorner) mVal -= 5;
+        else mVal += (isAggro ? 11 : 16) + (c >= 2 && c <= 5 ? 5 : 0);
+      } else if (c === 0 || c === 7) {
+        if (adv < 5) mVal -= 4;
+      }
+
+      // การผูกเบี้ยและรูปขบวนซ้อน (Battery)
       const backR = r + sd;
       if (backR >= 0 && backR < 8) {
         const hasLeftSup = c > 0 && sideOf(b[idx(backR, c - 1)]) === sd;
         const hasRightSup = c < 7 && sideOf(b[idx(backR, c + 1)]) === sd;
-        if (hasLeftSup) mVal += (isAggro ? 11 : 8.5);
-        if (hasRightSup) mVal += (isAggro ? 11 : 8.5);
+        if (hasLeftSup) mVal += 7.5;
+        if (hasRightSup) mVal += 7.5;
 
-        // ตรวจจับรูปขบวนซ้อน 3 ชั้น (Battery) พร้อมโยนตัวหน้าให้กินแล้วต่อ 2-3 ต่อ
         if (isAggro) {
           const back2R = r + sd * 2;
           if (back2R >= 0 && back2R < 8) {
-            if (hasLeftSup && c > 1 && sideOf(b[idx(back2R, c - 2)]) === sd) mVal += 12;
-            if (hasRightSup && c < 6 && sideOf(b[idx(back2R, c + 2)]) === sd) mVal += 12;
+            if (hasLeftSup && c > 1 && sideOf(b[idx(back2R, c - 2)]) === sd) mVal += 7;
+            if (hasRightSup && c < 6 && sideOf(b[idx(back2R, c + 2)]) === sd) mVal += 7;
           }
         }
       }
 
-      // นับความคล่องตัว
-      const fwdR = r - sd;
-      if (fwdR >= 0 && fwdR < 8) {
-        if (c > 0 && b[idx(fwdR, c - 1)] === 0) {
-          if (sd === 1) wMob++; else bMob++;
-        }
-        if (c < 7 && b[idx(fwdR, c + 1)] === 0) {
-          if (sd === 1) wMob++; else bMob++;
-        }
-      }
+      if (canStepLeft) { if (sd === 1) wMob++; else bMob++; }
+      if (canStepRight) { if (sd === 1) wMob++; else bMob++; }
 
       s += sd * mVal;
     }
   }
 
-  s += (wMob - bMob) * (isAggro ? 5.5 : 4.5);
+  s += (wMob - bMob) * 4.5;
   if (wMob <= 2) s -= (3 - wMob) * 35;
   if (bMob <= 2) s += (3 - bMob) * 35;
 
   const wTotal = wMen + wKings;
   const bTotal = bMen + bKings;
 
-  if (wKings > 0 && bKings === 0) s += (isAggro ? 105 : 85);
-  else if (bKings > 0 && wKings === 0) s -= (isAggro ? 105 : 85);
+  if (wKings > 0 && bKings === 0) s += 85;
+  else if (bKings > 0 && wKings === 0) s -= 85;
 
   if ((wTotal + bTotal <= 10 || isEndgameFocus) && wTotal !== bTotal) {
-    s += (wTotal - bTotal) * (isEndgameFocus ? 36 : 28);
+    s += (wTotal - bTotal) * (isEndgameFocus ? 36 : 26);
   }
 
-  // ช่วงท้ายเกม: นำฮอสไล่บีบเข้าประชิดตัวคู่แข่ง & ตัดเส้นทแยงมุมยาว
+  // กฎตรวจสอบการเสียสละ (Verified Sacrifice Rule) ในโหมดบุก:
+  // หากจบสายคำนวณแล้วจำนวนหมากสุทธิของเราลดลงจากก่อนเดิน (เสียสละแล้วไม่ได้คืน หรือไม่ได้เข้าฮอส)
+  // ให้หักคะแนนเพิ่มทันที เพื่อป้องกันการแจกหมากฟรีโดยไม่มีแผนรองรับ
+  if (isAggro) {
+    const curNetMat = rootSideGlobal === 1
+      ? (wMen * 100 + wKings * 385) - (bMen * 100 + bKings * 385)
+      : (bMen * 100 + bKings * 385) - (wMen * 100 + wKings * 385);
+    if (curNetMat < rootNetMatGlobal) {
+      s -= rootSideGlobal * 38;
+    }
+  }
+
+  // ช่วงท้ายเกม: นำฮอสไล่บีบเข้าประชิดตัวคู่แข่ง
   const chaseThreshold = isEndgameFocus ? 5 : 3;
   if (wTotal > bTotal && bTotal <= chaseThreshold && wKings > 0) {
     let distSum = 0;
@@ -255,9 +296,9 @@ function evalB(b, style) {
 
 const TT = new Map();
 const TT_MAX = 250000;
-const KILLERS = Array.from({ length: 88 }, () => [null, null]);
+const KILLERS = Array.from({ length: 96 }, () => [null, null]);
 const HISTORY = Array.from({ length: 64 }, () => new Int32Array(64));
-const PATH_HASHES = new Array(88).fill(0n);
+const PATH_HASHES = new Array(96).fill(0n);
 
 let gameRepetitionSet = new Set();
 let activeStyle = 0;
@@ -286,21 +327,39 @@ function search(b, side, d, a, beta, q, ply, ext, comboBonus) {
     if (ttEntry.flag === 1 && ttEntry.val >= beta) return ttEntry.val;
   }
 
-  const ms = movesFor(b, side);
+  let ms = movesFor(b, side);
   if (!ms.length) return -10000 - d;
 
   const isCapture = ms[0].caps.length > 0;
-  const maxQ = activeStyle === 1 ? 18 : 12;
 
-  if (d <= 0 && (!isCapture || q >= maxQ)) {
-    return side * evalB(b, activeStyle) + comboBonus;
+  if (d <= 0) {
+    if (!isCapture) {
+      // ในโหมดบุก: หากเพิ่งจบจังหวะกิน/แลกหมาก (q > 0 && q <= 2) และมีเบี้ยจ่อเข้าฮอสทันที ให้ค้นหาตาเข้าฮอสต่ออีก 1 ชั้น
+      if (activeStyle === 1 && q > 0 && q <= 2) {
+        const promos = promoStepsFor(b, side);
+        if (promos.length > 0) {
+          ms = promos;
+        } else {
+          return side * evalB(b, activeStyle) + comboBonus;
+        }
+      } else {
+        return side * evalB(b, activeStyle) + comboBonus;
+      }
+    } else if (q >= 16) {
+      return side * evalB(b, activeStyle) + comboBonus;
+    }
   }
 
-  const singularExt = (ms.length === 1 && ext < 7 && ply < 70) ? 1 : 0;
+  // ขยายความลึกอัตโนมัติในสายบังคับเดิน (1 ทางเลือก) หรือสายบังคับกิน (โหมดบุก)
+  let stepExt = 0;
+  if (d > 0 && ext < 8 && ply < 74) {
+    if (ms.length === 1) stepExt = 1;
+    else if (activeStyle === 1 && isCapture && ms.length <= 2 && ext < 6) stepExt = 1;
+  }
 
   const ttMoveKey = ttEntry ? ttEntry.bestKey : null;
-  const k1 = ply < 88 ? KILLERS[ply][0] : null;
-  const k2 = ply < 88 ? KILLERS[ply][1] : null;
+  const k1 = ply < 96 ? KILLERS[ply][0] : null;
+  const k2 = ply < 96 ? KILLERS[ply][1] : null;
 
   if (ms.length > 1) {
     ms.sort((x, y) => {
@@ -323,7 +382,7 @@ function search(b, side, d, a, beta, q, ply, ext, comboBonus) {
   let best = -Infinity;
   let bestMove = ms[0];
   let bestKey = moveKey(ms[0]);
-  const nextD = d <= 0 ? 0 : (d - 1 + singularExt);
+  const nextD = d <= 0 ? 0 : (d - 1 + stepExt);
   const nextQ = d <= 0 ? q + 1 : 0;
   const nextBuf = BOARD_STACK[ply + 1];
 
@@ -331,19 +390,19 @@ function search(b, side, d, a, beta, q, ply, ext, comboBonus) {
     const m = ms[i];
     applyMoveInto(b, nextBuf, m, side);
 
-    // ในโหมดบุกต่อกิน (activeStyle === 1) ให้โบนัสพิเศษเมื่อเกิดจังหวะกินต่อเนื่อง 2 ต่อขึ้นไป
+    // ให้โบนัสเฉพาะเมื่อเกิดการกินต่อเนื่อง 2 ต่อขึ้นไปจริง
     let stepCombo = 0;
     if (activeStyle === 1 && m.caps.length >= 2) {
-      stepCombo = (m.caps.length - 1) * 34;
+      stepCombo = (m.caps.length - 1) * 24;
     }
 
     let s;
     if (i === 0) {
-      s = -search(nextBuf, -side, nextD, -beta, -a, nextQ, ply + 1, ext + singularExt, -(comboBonus + stepCombo));
+      s = -search(nextBuf, -side, nextD, -beta, -a, nextQ, ply + 1, ext + stepExt, -(comboBonus + stepCombo));
     } else {
-      s = -search(nextBuf, -side, nextD, -a - 1, -a, nextQ, ply + 1, ext + singularExt, -(comboBonus + stepCombo));
+      s = -search(nextBuf, -side, nextD, -a - 1, -a, nextQ, ply + 1, ext + stepExt, -(comboBonus + stepCombo));
       if (!stop && s > a && s < beta) {
-        s = -search(nextBuf, -side, nextD, -beta, -a, nextQ, ply + 1, ext + singularExt, -(comboBonus + stepCombo));
+        s = -search(nextBuf, -side, nextD, -beta, -a, nextQ, ply + 1, ext + stepExt, -(comboBonus + stepCombo));
       }
     }
     if (stop) return 0;
@@ -355,7 +414,7 @@ function search(b, side, d, a, beta, q, ply, ext, comboBonus) {
     }
     if (best > a) a = best;
     if (a >= beta) {
-      if (!isCapture && ply < 88) {
+      if (!isCapture && ply < 96) {
         const mk = moveKey(m);
         if (KILLERS[ply][0] !== mk) {
           KILLERS[ply][1] = KILLERS[ply][0];
@@ -399,8 +458,7 @@ function buildRepetitionSet(historyBoards) {
   return set;
 }
 
-// โบนัสเปิดหมากมาตรฐานไทยเฉพาะกระดานเริ่มต้น
-function getThaiOpeningBonus(b, m, side, style) {
+function getThaiOpeningOrderBonus(b, m, side, style) {
   let pieceCount = 0;
   for (let i = 0; i < 64; i++) if (b[i] !== 0) pieceCount++;
   if (pieceCount !== 16) return 0;
@@ -408,21 +466,15 @@ function getThaiOpeningBonus(b, m, side, style) {
   const key = moveKey(m);
   if (side === -1) {
     if (style === 1) {
-      // โหมดบุก: เปิดเกมทรงโจรปล้น / ริมขวา-ซ้ายเพื่อสร้างจังหวะต่อกิน
-      if (key === "14-23" || key === "10-17") return 18;
-      if (key === "12-21" || key === "10-19") return 10;
+      if (key === "14-23" || key === "10-17" || key === "12-21") return 20;
     } else {
-      // โหมดสมดุล: ทรงมาตรฐาน / สามตัวเรียง / อีปุ้ม
-      if (key === "10-19" || key === "12-19" || key === "12-21") return 16;
-      if (key === "14-21") return 12;
+      if (key === "10-19" || key === "12-19" || key === "12-21") return 20;
     }
   } else if (side === 1) {
     if (style === 1) {
-      if (key === "49-40" || key === "53-46") return 18;
-      if (key === "51-42" || key === "53-44") return 10;
+      if (key === "49-40" || key === "53-46" || key === "51-42") return 20;
     } else {
-      if (key === "53-44" || key === "51-44" || key === "51-42") return 16;
-      if (key === "49-42") return 12;
+      if (key === "53-44" || key === "51-44" || key === "51-42") return 20;
     }
   }
   return 0;
@@ -430,6 +482,8 @@ function getThaiOpeningBonus(b, m, side, style) {
 
 function findBestMoves(bInput, side, ms, maxD, historyBoards, styleStr) {
   activeStyle = styleStr === "aggressive" ? 1 : styleStr === "endgame" ? 2 : 0;
+  rootSideGlobal = side;
+  rootNetMatGlobal = getNetMaterial(bInput, side);
 
   const rootBuf = BOARD_STACK[0];
   rootBuf.set(bInput);
@@ -455,18 +509,18 @@ function findBestMoves(bInput, side, ms, maxD, historyBoards, styleStr) {
 
   const nextBuf = BOARD_STACK[1];
 
-  // จัดลำดับเริ่มต้น: ในโหมดบุกต่อกิน ให้ลองพิจารณาตาโยนเหยื่อล่อ (Bait Moves) ก่อนด้วย
+  // sortOrder ใช้จัดลำดับการค้นหาก่อน-หลังเท่านั้น (ไม่บวกเข้าคะแนนจริง เพื่อไม่ให้ยอมเสียหมากฟรี)
   const order = moves.map(m => {
-    let initBonus = getThaiOpeningBonus(rootBuf, m, side, activeStyle);
+    let sortOrder = getThaiOpeningOrderBonus(rootBuf, m, side, activeStyle);
     if (activeStyle === 1 && m.caps.length === 0) {
       applyMoveInto(rootBuf, nextBuf, m, side);
       if (hasAnyCapture(nextBuf, -side)) {
-        initBonus += 14; // ดันตาโยนล่อขึ้นมาค้นหาลึกๆ ก่อน
+        sortOrder += 15;
       }
     }
-    return { m, v: initBonus, initBonus };
+    return { m, v: 0, sortOrder };
   });
-  order.sort((x, y) => y.v - x.v);
+  order.sort((x, y) => y.sortOrder - x.sortOrder);
 
   nodes = 0;
   stop = false;
@@ -484,7 +538,7 @@ function findBestMoves(bInput, side, ms, maxD, historyBoards, styleStr) {
     for (let i = 0; i < order.length; i++) {
       const o = order[i];
       applyMoveInto(rootBuf, nextBuf, o.m, side);
-      const rootCombo = (activeStyle === 1 && o.m.caps.length >= 2) ? (o.m.caps.length - 1) * 34 : 0;
+      const rootCombo = (activeStyle === 1 && o.m.caps.length >= 2) ? (o.m.caps.length - 1) * 24 : 0;
 
       let v;
       if (i === 0) {
@@ -496,7 +550,6 @@ function findBestMoves(bInput, side, ms, maxD, historyBoards, styleStr) {
         }
       }
       if (stop) break;
-      v += o.initBonus;
       o.v = v;
       completedInIter.push({ move: o.m, score: v });
       if (v > a) a = v;
@@ -536,6 +589,9 @@ function findBestMoves(bInput, side, ms, maxD, historyBoards, styleStr) {
 
 function runPonder(bInput, oppSide, timeMs, styleStr) {
   activeStyle = styleStr === "aggressive" ? 1 : styleStr === "endgame" ? 2 : 0;
+  rootSideGlobal = oppSide;
+  rootNetMatGlobal = getNetMaterial(bInput, oppSide);
+
   const rootBuf = BOARD_STACK[0];
   rootBuf.set(bInput);
   PATH_HASHES[0] = hashBoard(rootBuf, oppSide);

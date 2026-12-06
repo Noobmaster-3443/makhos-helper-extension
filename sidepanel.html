@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Makhos AI Pro v7.0</title>
+<title>Makhos AI Pro v7.1</title>
 <style>
 :root {
   --bg: #f1f5f9;
@@ -333,7 +333,6 @@ select:focus, input:focus {
   border-radius: 50%;
   border: 3px solid #fde047;
 }
-/* ตัวหมากลอยตามเมาส์/นิ้วขณะลาก */
 #dragGhost {
   position: fixed;
   width: 44px;
@@ -383,7 +382,6 @@ select:focus, input:focus {
 .sq.ht { background: color-mix(in srgb, var(--board-dk) 62%, var(--accent)); }
 .sq.last { background: color-mix(in srgb, var(--board-dk) 82%, #ffffff); }
 
-/* แถบแสดงตัวเลือก Top-3 Moves */
 .top-moves {
   display: flex;
   gap: 5px;
@@ -486,20 +484,13 @@ details.gem summary::-webkit-details-marker { display: none; }
   margin: 0;
   line-height: 1.45;
 }
-kbd {
-  font: 600 0.7rem ui-monospace, monospace;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--card-sub);
-  border: 1px solid var(--border);
-}
 </style>
 </head>
 <body>
 <div id="dragGhost"></div>
 <main>
   <div class="header">
-    <h1>Makhos AI Pro <span class="badge">v7.0 Drag+Combo</span></h1>
+    <h1>Makhos AI Pro <span class="badge">v7.1 Smart Tactics</span></h1>
     <div style="display:flex;gap:5px">
       <button class="btn sm" id="editBtn" title="จัดตำแหน่งหรือลากย้ายหมากเอง">✏️ จัดกระดาน</button>
       <button class="btn primary sm" id="newTop">🔄 รีกระดาน</button>
@@ -529,7 +520,7 @@ kbd {
         <label class="field-label" for="playStyle">โหมดความฉลาด (สไตล์คิด)</label>
         <select id="playStyle">
           <option value="balanced" selected>⚖️ สมดุล (คุมเกมแน่น)</option>
-          <option value="aggressive">🔥 บุกต่อกิน (วางกับดัก/เสียสละ)</option>
+          <option value="aggressive">🔥 บุกต่อกิน (กลหมาก/เสียสละ)</option>
           <option value="endgame">👑 ปิดเกม (ต้อนฮอสจนมุม)</option>
         </select>
       </div>
@@ -569,10 +560,8 @@ kbd {
       <svg id="arrowSvg" viewBox="0 0 800 800"></svg>
     </div>
 
-    <!-- ตัวเลือก 3 อันดับแรก (ชี้เพื่อดูเส้นทาง / คลิกเพื่อเลือก) -->
     <div class="top-moves" id="topMovesRow"></div>
 
-    <!-- แผงเครื่องมือจัดกระดานด่วน -->
     <div class="editor-bar" id="editorBar">
       <div style="display:flex;align-items:center;justify-content:space-between">
         <span style="font-size:0.76rem;font-weight:700;color:var(--primary)">✏️ จิ้มวาง หรือ ลากย้าย/ลากออกนอกกระดานเพื่อลบ</span>

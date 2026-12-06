@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Makhos AI Pro v7.0 — Drag & Drop + Tactical Combo Engine",
-  "version": "7.0.0",
-  "description": "โปรแกรมช่วยคิดหมากฮอสไทย 8×8 ลากวางหมากได้ พร้อมโหมดบุกต่อกินต่อเนื่อง วางกับดักเสียสละหมาก และฟีเจอร์ QoL ครบชุด",
+  "name": "Makhos AI Pro v7.1 — Drag & Drop + Smart Tactical Sacrifice Engine",
+  "version": "7.1.0",
+  "description": "โปรแกรมช่วยคิดหมากฮอสไทย 8×8 ลากวางหมากได้ พร้อมระบบคำนวณกลหมาก เสียสละต่อกินต่อเนื่อง 2-3 ต่อ และฟีเจอร์ QoL ครบชุด",
   "permissions": ["sidePanel", "storage"],
   "action": {
-    "default_title": "เปิด Makhos AI Pro v7.0"
+    "default_title": "เปิด Makhos AI Pro v7.1"
   },
   "side_panel": {
     "default_path": "sidepanel.html"
